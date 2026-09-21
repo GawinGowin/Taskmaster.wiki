@@ -36,9 +36,10 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 
 `-c` で設定ファイルのパスを受け取り、`config.Load` で読んでから監視を始める。
 
-### `Controller` / `ProgramGroup` — 置き場（パッケージ）が未決
+### `internal/controller` — 監視の中核（これから作る）
 
-3 層のいちばん上と真ん中。型名は決定済みで、置き場だけが未決。
+3 層のいちばん上と真ん中を置く新しいパッケージ。イベント型と `Status` / `Transition` もここに属する。
+`internal/process` は下の層なので、依存は **controller → process** の一方向だけになる（逆流させない）。
 
 | 名前 | 1 対 1 で対応するもの | 個数 |
 |---|---|---|
