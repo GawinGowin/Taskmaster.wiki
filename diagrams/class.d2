@@ -98,6 +98,7 @@ process: "internal/process — 子プロセスを組み立てて起動し、出�
     -cmd: "*exec.Cmd"
     -name: string
     -index: int
+    "-state: State  // 未実装（M-5）"
     "+New(name, index, prog)": "(*Process, error)"
     "+Start()": error
     "+ID()": "string — name:index"
@@ -120,6 +121,20 @@ process: "internal/process — 子プロセスを組み立てて起動し、出�
     -timer: "*time.Timer"
   }
 
+  State: "State «enumeration»" {
+    shape: class
+
+    Stopped
+    Starting
+    Running
+    Backoff
+    Stopping
+    Exited
+    Fatal
+    "+String()": string
+    "+Terminal()": "bool — Stopped / Exited / Fatal"
+  }
+
   pump: "pump «utility, stateless»" {
     shape: class
 
@@ -138,6 +153,8 @@ process: "internal/process — 子プロセスを組み立てて起動し、出�
     "-events: chan any"
     "-shutdown: bool"
     "-log: []Transition"
+    "-sinks: map[string]*sink  // キーは宛先パス。重複をここで畳む"
+    "-view: *view  // 全体で 1 つ"
   }
 
   ProgramGroup: "ProgramGroup — numprocs 個のプロセスを管理する" {
@@ -145,6 +162,79 @@ process: "internal/process — 子プロセスを組み立てて起動し、出�
 
     "-spec: config.Program"
     "-procs: []*Process"
+    "-stdout: *sink  // Controller のレジストリから引く"
+    "-stderr: *sink  // 同じパスなら stdout と同一ポインタ"
+  }
+}
+
+# ---------------------------------------------------------------- 記録
+記録: "記録 — 外へ渡す値（置き場は Controller と同じ。未決）" {
+
+  Status: "Status — status 表示用のスナップショット" {
+    shape: class
+
+    +ID: "string  // name:index"
+    +State: State
+    +Gen: uint64
+    "+Pid / Uptime / Retries / LastExit": "M-4 が要求（名前は未決）"
+    "※ 生の状態ではなくコピー。共有すると -race に出る"
+  }
+
+  Transition: "Transition — 状態遷移 1 回分" {
+    shape: class
+
+    +At: "time.Duration  // 起動からの経過"
+    +ID: string
+    +From: State
+    +To: State
+    +Why: string
+    "※ M-8 のログ行と E-1 の検証材料が同じもの"
+  }
+}
+
+# ---------------------------------------------------------------- イベント
+イベント: "イベント — Controller のループの語彙（置き場は Controller と同じ。未決）" {
+
+  evExited: {
+    shape: class
+    -id: string
+    -gen: uint64
+    -ps: "*os.ProcessState"
+    "発生源: watcher goroutine（Wait() から）"
+  }
+
+  evStartTimeElapsed: {
+    shape: class
+    -id: string
+    -gen: uint64
+    "発生源: time.AfterFunc"
+  }
+
+  evStopTimeout: {
+    shape: class
+    -id: string
+    -gen: uint64
+    "発生源: time.AfterFunc"
+  }
+
+  evBackoffElapsed: {
+    shape: class
+    -id: string
+    -gen: uint64
+    "発生源: time.AfterFunc"
+  }
+
+  evStatusQuery: {
+    shape: class
+    -reply: "chan []Status"
+    "発生源: シェル（readline の goroutine）"
+    "※ 片道ではなく要求/応答"
+  }
+
+  evShutdown: {
+    shape: class
+    "（フィールドなし）"
+    "発生源: シグナル変換 goroutine / シェル"
   }
 }
 
@@ -175,6 +265,13 @@ cmd: "cmd/taskmasterd — 実行ファイル" {
     "+Wait()": error
   }
 
+  ProcessState: "os.ProcessState" {
+    shape: class
+    class: stdlib
+    "+ExitCode()": "int — シグナル死なら -1"
+    "+Exited()": bool
+  }
+
   SysProcAttr: "syscall.SysProcAttr" {
     shape: class
     class: stdlib
@@ -200,6 +297,7 @@ cmd.main -> config.入口: "config.Load(*cfgPath)"
 cmd.main -> process.Process: 起動する
 
 process.Process -> config.Program: "prog（値コピー。reload で差し替わらない）"
+process.Process -> process.State: "state（状態を持つのは Process だけ。ProgramGroup の状態は導出値）"
 process.Process -> 標準ライブラリ.Cmd: cmd
 標準ライブラリ.Cmd -> 標準ライブラリ.SysProcAttr: "Setpgid: true"
 
@@ -217,10 +315,39 @@ process.Process -> process.pump: "2（stdout / stderr。寿命: 1 世代）" {
   source-arrowhead.style.filled: true
 }
 
+未決.Controller -> process.sink: "sinks（宛先パスごとに 1 枚。寿命: プロセス終了まで）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+}
+未決.Controller -> process.view: "view（全体で 1 つ）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+}
+
 # --- 集約（◇ 白抜き）= 持っているが寿命は別。ほかと共有されうる
-未決.ProgramGroup -> process.sink: "stdout / stderr（宛先パスごとに共有。所有者は未決）" {
+未決.ProgramGroup -> process.sink: "stdout / stderr（レジストリから引いたポインタ。別 program と共有されうる）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: false
+}
+
+未決.Controller -> イベント: "events chan any で受ける（状態を書き換えるのはこのループだけ）" {
+  style.stroke-dash: 3
+}
+未決.Controller -> 記録.Transition: "log — to() が 1 行積む" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+}
+未決.Controller -> 記録.Status: "snapshot() が作るコピー" {
+  style.stroke-dash: 3
+}
+イベント.evStatusQuery -> 記録.Status: "reply chan []Status" {
+  style.stroke-dash: 3
+}
+記録.Transition -> process.State: "From / To"
+記録.Status -> process.State: State
+イベント.evExited -> 標準ライブラリ.ProcessState: ps
+process.Process -> イベント.evExited: "watcher が Wait() の結果を載せて送る" {
+  style.stroke-dash: 3
 }
 
 # --- 依存（点線）= 使うだけ。持っていない
