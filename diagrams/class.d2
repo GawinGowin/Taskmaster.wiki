@@ -1,6 +1,7 @@
-# Taskmaster の現状（As-Is）のクラス図。実装済みのものだけを描く。
-# 再生成: d2 diagrams/as-is-class.d2 diagrams/as-is-class.svg
-#         d2 diagrams/as-is-class.d2 diagrams/as-is-class.png
+# Taskmaster のクラス図。実装済みのものと、これから作るもの（破線・グレー）を描く。
+# 型名は Controller / ProgramGroup / Process（ADR-023）。
+# 再生成: d2 diagrams/class.d2 diagrams/class.svg
+#         d2 diagrams/class.d2 diagrams/class.png
 
 vars: {
   d2-config: {
@@ -17,17 +18,10 @@ classes: {
       opacity: 0.8
     }
   }
-  notyet: {
-    style: {
-      stroke-dash: 3
-      opacity: 0.6
-      font-color: "#888888"
-    }
-  }
 }
 
 # ---------------------------------------------------------------- config
-config: "internal/config — 設定を読んで検証する（完成）" {
+config: "internal/config — 設定を読んで検証する" {
   Config: {
     shape: class
     +Programs: "map[string]Program"
@@ -96,7 +90,7 @@ config: "internal/config — 設定を読んで検証する（完成）" {
 }
 
 # ---------------------------------------------------------------- process
-process: "internal/process — 子プロセスを組み立てて起動する（作成中）" {
+process: "internal/process — 子プロセスを組み立てて起動し、出力を配る" {
   Process: {
     shape: class
 
@@ -110,9 +104,47 @@ process: "internal/process — 子プロセスを組み立てて起動する（�
     "-envSlice(m)": "[]string — os.Environ() に足す"
   }
 
-  未着手: "pump.go / sink.go / spawn.go（空ファイル）" {
-    class: notyet
+  view: {
     shape: class
+
+    -mu: sync.Mutex
+    -w: io.Writer
+  }
+
+  sink: {
+    shape: class
+
+    -mu: sync.Mutex
+    -f: "*os.File"
+    -bw: "*bufio.Writer"
+    -timer: "*time.Timer"
+  }
+
+  pump: "pump «utility, stateless»" {
+    shape: class
+
+    "+pump(r, id, pid, sep, sink, view)"
+  }
+}
+
+# ---------------------------------------------------------------- 未作成（置き場が未決）
+未決: "Controller / ProgramGroup — 置き場（パッケージ）が未決" {
+
+  Controller: {
+    shape: class
+
+    "-groups: map[string]*ProgramGroup"
+    "-order: []string"
+    "-events: chan any"
+    "-shutdown: bool"
+    "-log: []Transition"
+  }
+
+  ProgramGroup: "ProgramGroup — numprocs 個のプロセスを管理する" {
+    shape: class
+
+    "-spec: config.Program"
+    "-procs: []*Process"
   }
 }
 
@@ -165,11 +197,36 @@ config.Command -> config.EnvString: "要素ごとに Decode して展開する" 
 config.入口 -> config.Config: "デコードして返す"
 
 cmd.main -> config.入口: "config.Load(*cfgPath)"
-cmd.main -> process.Process: "まだ呼んでいない" {
-  class: notyet
-  style.stroke-dash: 3
-}
+cmd.main -> process.Process: 起動する
 
 process.Process -> config.Program: "prog（値コピー。reload で差し替わらない）"
 process.Process -> 標準ライブラリ.Cmd: cmd
 標準ライブラリ.Cmd -> 標準ライブラリ.SysProcAttr: "Setpgid: true"
+
+# --- 合成（◆ 黒塗り）= 全体が消えれば部品も消える。排他的に所有する
+未決.Controller -> 未決.ProgramGroup: "groups 1..*（寿命: reload まで）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+}
+未決.ProgramGroup -> process.Process: "procs 1..*（numprocs 個。寿命: numprocs 変更まで）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+}
+process.Process -> process.pump: "2（stdout / stderr。寿命: 1 世代）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+}
+
+# --- 集約（◇ 白抜き）= 持っているが寿命は別。ほかと共有されうる
+未決.ProgramGroup -> process.sink: "stdout / stderr（宛先パスごとに共有。所有者は未決）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: false
+}
+
+# --- 依存（点線）= 使うだけ。持っていない
+process.pump -> process.sink: "書き込む（素のバイト列）" {
+  style.stroke-dash: 3
+}
+process.pump -> process.view: "書き込む（name:index/pid を付ける）" {
+  style.stroke-dash: 3
+}
