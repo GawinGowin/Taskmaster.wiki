@@ -38,7 +38,7 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 
 ### `Controller` / `ProgramGroup` — 置き場（パッケージ）が未決
 
-3 層のいちばん上と真ん中。名前は [ADR-023](https://github.com/GawinGowin/documents-hub) で決めた。
+3 層のいちばん上と真ん中。型名は決定済みで、置き場だけが未決。
 
 | 名前 | 1 対 1 で対応するもの | 個数 |
 |---|---|---|
@@ -77,7 +77,7 @@ watcher もタイマーも `Controller.start()` の中で**作られる**が、*
 
 - `Status` は `status` 表示用のスナップショット。`kubectl get pods` の 1 行ぶんに近い。
   **生の状態ではなくコピー**を返信 channel で渡す（共有すると `-race` に出る）
-- `Transition` は `to()` が 1 行積む状態遷移の記録。**M-8 のログ行と E-1 の検証材料が同じもの**
+- `Transition` は `to()` が 1 行積む状態遷移の記録。**イベントログの行とテストの検証材料が同じもの**
 
 ## この図に無いもの
 

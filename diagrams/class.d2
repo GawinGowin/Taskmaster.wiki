@@ -1,5 +1,5 @@
 # Taskmaster のクラス図。実装済みのものと、これから作るもの（破線・グレー）を描く。
-# 型名は Controller / ProgramGroup / Process（ADR-023）。
+# 型名は Controller / ProgramGroup / Process。
 # 再生成: d2 diagrams/class.d2 diagrams/class.svg
 #         d2 diagrams/class.d2 diagrams/class.png
 
@@ -98,7 +98,7 @@ process: "internal/process — 子プロセスを組み立てて起動し、出�
     -cmd: "*exec.Cmd"
     -name: string
     -index: int
-    "-state: State  // 未実装（M-5）"
+    "-state: State  // 未実装（状態機械）"
     "+New(name, index, prog)": "(*Process, error)"
     "+Start()": error
     "+ID()": "string — name:index"
@@ -176,7 +176,7 @@ process: "internal/process — 子プロセスを組み立てて起動し、出�
     +ID: "string  // name:index"
     +State: State
     +Gen: uint64
-    "+Pid / Uptime / Retries / LastExit": "M-4 が要求（名前は未決）"
+    "+Pid / Uptime / Retries / LastExit": "イベントループが要求（名前は未決）"
     "※ 生の状態ではなくコピー。共有すると -race に出る"
   }
 
@@ -188,7 +188,7 @@ process: "internal/process — 子プロセスを組み立てて起動し、出�
     +From: State
     +To: State
     +Why: string
-    "※ M-8 のログ行と E-1 の検証材料が同じもの"
+    "※ イベントログの行とテストの検証材料が同じもの"
   }
 }
 
