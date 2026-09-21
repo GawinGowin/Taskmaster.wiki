@@ -1,0 +1,175 @@
+# Taskmaster の現状（As-Is）のクラス図。実装済みのものだけを描く。
+# 再生成: d2 diagrams/as-is-class.d2 diagrams/as-is-class.svg
+#         d2 diagrams/as-is-class.d2 diagrams/as-is-class.png
+
+vars: {
+  d2-config: {
+    layout-engine: dagre
+  }
+}
+
+direction: down
+
+classes: {
+  stdlib: {
+    style: {
+      stroke-dash: 4
+      opacity: 0.8
+    }
+  }
+  notyet: {
+    style: {
+      stroke-dash: 3
+      opacity: 0.6
+      font-color: "#888888"
+    }
+  }
+}
+
+# ---------------------------------------------------------------- config
+config: "internal/config — 設定を読んで検証する（完成）" {
+  Config: {
+    shape: class
+    +Programs: "map[string]Program"
+  }
+
+  Program: {
+    shape: class
+
+    +Cmd: Command
+    +Numprocs: int
+    +Umask: "*int"
+    +Workingdir: EnvString
+    +Autostart: bool
+    +Autorestart: Autorestart
+    +Exitcodes: ExitCodes
+    +Starttretries: int
+    +Starttime: int
+    +Stopsignal: Stopsignal
+    +Stoptime: int
+    +Stdout: EnvString
+    +Stderr: EnvString
+    +Env: "map[string]string"
+    "+UnmarshalYAML(n)": "error — 既定値・未知キー・数値の検証"
+  }
+
+  Command: {
+    shape: class
+    "[]string"
+    "+UnmarshalYAML(n)": "error — 文字列 | リスト"
+  }
+
+  EnvString: {
+    shape: class
+    string
+    "+UnmarshalYAML(n)": "error — 環境変数を展開する"
+  }
+
+  ExitCodes: {
+    shape: class
+    "[]int"
+    "+UnmarshalYAML(n)": "error — スカラー | リスト"
+  }
+
+  Stopsignal: {
+    shape: class
+    "syscall.Signal"
+    "+UnmarshalYAML(n)": "error — 7 個のホワイトリスト"
+  }
+
+  Autorestart: "Autorestart «enumeration»" {
+    shape: class
+
+    Unexpected
+    Always
+    Never
+    "+UnmarshalYAML(n)": error
+  }
+
+  入口: "パッケージ関数（設定の唯一の入口）" {
+    shape: class
+
+    "+Load(path)": "(*Config, error)"
+    "+LoadFrom(r, name)": "(*Config, error)"
+    "-validateProgramNames(c)": error
+  }
+}
+
+# ---------------------------------------------------------------- process
+process: "internal/process — 子プロセスを組み立てて起動する（作成中）" {
+  Process: {
+    shape: class
+
+    "-prog: config.Program  // 起動時の spec のコピー"
+    -cmd: "*exec.Cmd"
+    -name: string
+    -index: int
+    "+New(name, index, prog)": "(*Process, error)"
+    "+Start()": error
+    "+ID()": "string — name:index"
+    "-envSlice(m)": "[]string — os.Environ() に足す"
+  }
+
+  未着手: "pump.go / sink.go / spawn.go（空ファイル）" {
+    class: notyet
+    shape: class
+  }
+}
+
+# ---------------------------------------------------------------- cmd
+cmd: "cmd/taskmasterd — 実行ファイル" {
+  main: {
+    shape: class
+
+    "-cfgPath: string  // -c"
+    "-showVersion: bool  // -V"
+    "+run()": error
+  }
+}
+
+# ---------------------------------------------------------------- stdlib
+標準ライブラリ: {
+  class: stdlib
+
+  Cmd: "exec.Cmd" {
+    shape: class
+    class: stdlib
+    +Path: string
+    +Args: "[]string"
+    +Dir: string
+    +Env: "[]string"
+    +SysProcAttr: "*syscall.SysProcAttr"
+    "+Start()": error
+    "+Wait()": error
+  }
+
+  SysProcAttr: "syscall.SysProcAttr" {
+    shape: class
+    class: stdlib
+    "+Setpgid: bool  // 子を新しいプロセスグループのリーダーにする"
+  }
+}
+
+# ---------------------------------------------------------------- 関係
+config.Config -> config.Program: "Programs（program 名 → 設定）" {
+  source-arrowhead.shape: diamond
+}
+config.Program -> config.Command: Cmd
+config.Program -> config.EnvString: "Workingdir / Stdout / Stderr"
+config.Program -> config.ExitCodes: Exitcodes
+config.Program -> config.Stopsignal: Stopsignal
+config.Program -> config.Autorestart: Autorestart
+config.Command -> config.EnvString: "要素ごとに Decode して展開する" {
+  style.stroke-dash: 3
+}
+config.入口 -> config.Config: "デコードして返す"
+
+cmd.main -> config.入口: "config.Load(*cfgPath)"
+cmd.main -> process.Process: "まだ呼んでいない" {
+  class: notyet
+  style.stroke-dash: 3
+}
+
+process.Process -> config.Program: "prog（値コピー。reload で差し替わらない）"
+process.Process -> 標準ライブラリ.Cmd: cmd
+標準ライブラリ.Cmd -> 標準ライブラリ.SysProcAttr: "Setpgid: true"
