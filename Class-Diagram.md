@@ -36,9 +36,9 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 
 `-c` で設定ファイルのパスを受け取り、`config.Load` で読んでから監視を始める。
 
-### `internal/controller` — 監視の中核（これから作る）
+### `internal/controller`
 
-3 層のいちばん上と真ん中を置く新しいパッケージ。イベント型と `Status` / `Transition` もここに属する。
+3 層のいちばん上と真ん中。イベント型と `Status` / `Transition` もここに属する。
 `internal/process` は下の層なので、依存は **controller → process** の一方向だけになる（逆流させない）。
 
 | 名前 | 1 対 1 で対応するもの | 個数 |
