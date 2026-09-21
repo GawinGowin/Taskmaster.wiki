@@ -142,8 +142,8 @@ process: "internal/process — 子プロセスを組み立てて起動し、出�
   }
 }
 
-# ---------------------------------------------------------------- 未作成（置き場が未決）
-未決: "Controller / ProgramGroup — 置き場（パッケージ）が未決" {
+# ---------------------------------------------------------------- controller
+controller: "internal/controller — 監視の中核（これから作る）" {
 
   Controller: {
     shape: class
@@ -168,7 +168,7 @@ process: "internal/process — 子プロセスを組み立てて起動し、出�
 }
 
 # ---------------------------------------------------------------- 記録
-記録: "記録 — 外へ渡す値（置き場は Controller と同じ。未決）" {
+記録: "記録 — 外へ渡す値（internal/controller）" {
 
   Status: "Status — status 表示用のスナップショット" {
     shape: class
@@ -193,7 +193,7 @@ process: "internal/process — 子プロセスを組み立てて起動し、出�
 }
 
 # ---------------------------------------------------------------- イベント
-イベント: "イベント — Controller のループの語彙（置き場は Controller と同じ。未決）" {
+イベント: "イベント — Controller のループの語彙（internal/controller）" {
 
   evExited: {
     shape: class
@@ -294,7 +294,7 @@ config.Command -> config.EnvString: "要素ごとに Decode して展開する" 
 config.入口 -> config.Config: "デコードして返す"
 
 cmd.main -> config.入口: "config.Load(*cfgPath)"
-cmd.main -> 未決.Controller: "Config を渡して組み立て、ループを回す" {
+cmd.main -> controller.Controller: "Config を渡して組み立て、ループを回す" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
@@ -305,11 +305,11 @@ process.Process -> 標準ライブラリ.Cmd: cmd
 標準ライブラリ.Cmd -> 標準ライブラリ.SysProcAttr: "Setpgid: true"
 
 # --- 合成（◆ 黒塗り）= 全体が消えれば部品も消える。排他的に所有する
-未決.Controller -> 未決.ProgramGroup: "groups 1..*（寿命: reload まで）" {
+controller.Controller -> controller.ProgramGroup: "groups 1..*（寿命: reload まで）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
-未決.ProgramGroup -> process.Process: "procs 1..*（numprocs 個。寿命: numprocs 変更まで）" {
+controller.ProgramGroup -> process.Process: "procs 1..*（numprocs 個。寿命: numprocs 変更まで）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
@@ -318,29 +318,29 @@ process.Process -> process.pump: "2（stdout / stderr。寿命: 1 世代）" {
   source-arrowhead.style.filled: true
 }
 
-未決.Controller -> process.sink: "sinks（宛先パスごとに 1 枚。寿命: プロセス終了まで）" {
+controller.Controller -> process.sink: "sinks（宛先パスごとに 1 枚。寿命: プロセス終了まで）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
-未決.Controller -> process.view: "view（全体で 1 つ）" {
+controller.Controller -> process.view: "view（全体で 1 つ）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
 
 # --- 集約（◇ 白抜き）= 持っているが寿命は別。ほかと共有されうる
-未決.ProgramGroup -> process.sink: "stdout / stderr（レジストリから引いたポインタ。別 program と共有されうる）" {
+controller.ProgramGroup -> process.sink: "stdout / stderr（レジストリから引いたポインタ。別 program と共有されうる）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: false
 }
 
-未決.Controller -> イベント: "events chan any で受ける（状態を書き換えるのはこのループだけ）" {
+controller.Controller -> イベント: "events chan any で受ける（状態を書き換えるのはこのループだけ）" {
   style.stroke-dash: 3
 }
-未決.Controller -> 記録.Transition: "log — to() が 1 行積む" {
+controller.Controller -> 記録.Transition: "log — to() が 1 行積む" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
-未決.Controller -> 記録.Status: "snapshot() が作るコピー" {
+controller.Controller -> 記録.Status: "snapshot() が作るコピー" {
   style.stroke-dash: 3
 }
 イベント.evStatusQuery -> 記録.Status: "reply chan []Status" {
