@@ -294,7 +294,10 @@ config.Command -> config.EnvString: "要素ごとに Decode して展開する" 
 config.入口 -> config.Config: "デコードして返す"
 
 cmd.main -> config.入口: "config.Load(*cfgPath)"
-cmd.main -> process.Process: 起動する
+cmd.main -> 未決.Controller: "Config を渡して組み立て、ループを回す" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+}
 
 process.Process -> config.Program: "prog（値コピー。reload で差し替わらない）"
 process.Process -> process.State: "state（状態を持つのは Process だけ。ProgramGroup の状態は導出値）"
