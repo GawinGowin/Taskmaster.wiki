@@ -36,9 +36,54 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 
 `-c` で設定ファイルのパスを受け取り、`config.Load` で読んでから監視を始める。
 
+### `Controller` / `ProgramGroup` — 置き場（パッケージ）が未決
+
+3 層のいちばん上と真ん中。名前は [ADR-023](https://github.com/GawinGowin/documents-hub) で決めた。
+
+| 名前 | 1 対 1 で対応するもの | 個数 |
+|---|---|---|
+| `Controller` | taskmasterd 全体 | 1 |
+| `ProgramGroup` | 設定の program 1 エントリ（`healthy`） | program の数 |
+| `Process` | 起動した OS プロセス 1 本（`healthy:0`） | `numprocs` の数 |
+
+所有について決まっていること:
+
+- **状態を書き換えるのは `Controller` のループ 1 本だけ**。`State` を持つのは `Process` で、
+  `ProgramGroup` の状態は表示用の導出値（`numprocs` で `app:0` が RUNNING、`app:1` が BACKOFF は正しい姿）
+- **`sink` の所有は `Controller` が持つ `map[宛先パス]*sink` のレジストリ**。
+  `ProgramGroup` は自分のパスしか知らず重複を判定できないので、畳むのはレジストリ側。
+  `ProgramGroup` が持つのはそこから引いた**ポインタ**（同じパスなら `stdout` と `stderr` が同一）
+- **`view` は全体で 1 つ**。寿命が taskmasterd と同じで、宛先を差し替えるのも `Controller` 側
+- `sink` と `view` は `sync.Mutex` を含むので**必ずポインタで持つ**（値コピーは `go vet` の copylocks）
+
+### イベント — `Controller` のループの語彙
+
+`Controller` は `events chan any` でだけ外と繋がる。イベントは値を運ぶだけで振る舞いを持たない
+（`evStatusQuery` だけは返信用 channel を同梱するので、片道ではなく要求/応答）。
+
+発生源は 4 系統で、**どれも状態を読み書きしない**。
+
+| 発生源 | 送るもの |
+|---|---|
+| watcher goroutine（1 プロセスに 1 本、`Wait()` するだけ） | `evExited` |
+| `time.AfterFunc`（ランタイムが専用の goroutine で呼ぶ） | `evStartTimeElapsed` / `evStopTimeout` / `evBackoffElapsed` |
+| シグナル変換 goroutine | shutdown / reload |
+| シェル（readline の goroutine） | コマンド / `evStatusQuery` |
+
+watcher もタイマーも `Controller.start()` の中で**作られる**が、**送るのは `start()` が返ったあと**。
+その間にプロセスが入れ替わっている可能性があるので、受け取った側が代を照合する（`gen`）。
+
+### 記録 — 外へ渡す値
+
+- `Status` は `status` 表示用のスナップショット。`kubectl get pods` の 1 行ぶんに近い。
+  **生の状態ではなくコピー**を返信 channel で渡す（共有すると `-race` に出る）
+- `Transition` は `to()` が 1 行積む状態遷移の記録。**M-8 のログ行と E-1 の検証材料が同じもの**
+
 ## この図に無いもの
 
-状態機械（`State` と遷移）、イベント型、制御シェル、設定の動的リロード。別の図で扱う。
+制御シェル（readline とコマンド）、設定の動的リロードの差分計算、イベントログの書き出し、
+umask の踏み台。名前が決まっていないので置いていないものもある
+（reload とシェルコマンドのイベント、`Status` の pid / uptime / 再起動回数 / 直近終了コード）。
 
 ## 図の再生成
 
