@@ -4,6 +4,16 @@
 >
 > **バージョン:** 3.1
 
+> [!NOTE]
+> このページは課題文の日本語訳。実装の説明は次のページにある。
+> [プロセスのライフサイクル](Process-Lifecycle)（状態機械・再起動・停止・shutdown）／
+> [並行モデル](Concurrency-Model)（単一ライター・世代番号・watcher）／
+> [クラス図](Class-Diagram)／
+> [出力の多重化](Output-Multiplexing)（設計）／
+> [本家 supervisord と意図的に違えるところ](Differences-From-Supervisord)／
+> [検証シナリオ](Test-Scenarios)（`configs/taskmasterd.yaml` と `scripts/test.sh`）。
+> 使い方と設定ファイルの仕様は [README](https://github.com/GawinGowin/Taskmaster#readme)。
+
 ---
 
 ## 目次
