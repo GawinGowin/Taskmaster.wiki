@@ -28,7 +28,9 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 ### `internal/process` — 子プロセスを組み立てて起動する
 
 `config.Program` と index から `exec.Cmd` を組み立てる。`Process` は `name:index` の**枠**で、
-`Start()` のたびに `exec.Cmd` を作り直し、何代目の起動かを `gen` で数える。
+`Start()` のたびに `exec.Cmd` を作り直す。`Process` が持つのは `*os.Process` だけで、`exec.Cmd` は `Start()` が返す `wait` 関数に
+閉じ込める（watcher が 1 回だけ呼ぶ。`cmd.ProcessState` をループ側から読ませないため）。何代目の起動かを `gen` で数え、
+進めるのは `start()` と、BACKOFF を取り消す `stop()` だけ。起動失敗の連続回数は `retries` で数える。
 
 - `prog` は**値のコピー**。設定を再読み込みしても、走行中のプロセスは起動時の設定を見続ける
 - `SysProcAttr{Setpgid: true}` で子を新しいプロセスグループのリーダーにする（後からグループ単位で止めるため）
@@ -70,18 +72,19 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 
 `Controller` は `events chan event` でだけ外と繋がる。`event` は `isEvent()` を持つだけの封印 interface で、
 イベントは値を運ぶだけで振る舞いを持たない
-（`evStatusQuery` だけは返信用 channel を同梱するので、片道ではなく要求/応答）。
+（予定している `evStatusQuery` だけは返信用 channel を同梱するので、片道ではなく要求/応答）。
 
 発生源は 4 系統で、**どれも状態を読み書きしない**。
 
 | 発生源 | 送るもの | 現状 |
 |---|---|---|
-| watcher goroutine（1 プロセスに 1 本、`Wait()` するだけ） | `evExited` | 実装済み |
-| `time.AfterFunc`（ランタイムが専用の goroutine で呼ぶ） | `evStartTimeElapsed` / `evStopTimeout` / `evBackoffElapsed` | `evStartTimeElapsed` のみ |
-| シグナル変換 goroutine | shutdown / reload | 未実装 |
+| watcher goroutine（1 プロセスに 1 本、`Start()` が返す `wait()` を 1 回呼ぶだけ） | `evExited` | 実装済み |
+| `time.AfterFunc`（ランタイムが専用の goroutine で呼ぶ） | `evStartTimeElapsed` / `evStopTimeout` / `evBackoffElapsed` | 実装済み（`start()` / `stop()` / `startFailed()` が張る） |
+| シグナル変換 goroutine（`Run()` が張る） | `evShutdown` / reload | shutdown は実装済み（SIGINT / SIGTERM）。reload は未実装（SIGHUP は stderr に一言出して無視） |
 | シェル（readline の goroutine） | コマンド / `evStatusQuery` | 未実装 |
 
-watcher もタイマーも `Controller.start()` の中で**作られる**。届く順は保証されず、届くまでにプロセスが
+watcher と starttime のタイマーは `start()`、バックオフのタイマーは `startFailed()`、stoptime のタイマーは `stop()` の中で**作られる**
+（シグナル変換 goroutine は `Run()` が張る）。届く順は保証されず、届くまでにプロセスが
 入れ替わっている可能性があるので、受け取った側が代を照合する（`gen`）。処理はループ 1 本で逐次。
 
 ### 記録 — 外へ渡す値（`internal/process`）
@@ -102,5 +105,5 @@ umask の踏み台。名前が決まっていないので置いていないも�
 
 ```sh
 d2 diagrams/class.d2 diagrams/class.svg
-d2 diagrams/class.d2 diagrams/class.png
+d2 --scale 0.9 diagrams/class.d2 diagrams/class.png   # 既定の倍率だと幅が PNG の上限（32768px）を超える
 ```

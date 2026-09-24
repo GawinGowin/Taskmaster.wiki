@@ -1,7 +1,7 @@
 # Taskmaster のクラス図。実装済みのものと、これから作るもの（破線・グレー = 未実装）を 1 枚に描く。
 # 型名は Controller / ProgramGroup / Process。
 # 再生成: d2 diagrams/class.d2 diagrams/class.svg
-#         d2 diagrams/class.d2 diagrams/class.png
+#         d2 --scale 0.9 diagrams/class.d2 diagrams/class.png   # 既定の倍率だと幅が PNG の上限（32768px）を超える
 
 vars: {
   d2-config: {
@@ -103,29 +103,32 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     shape: class
 
     "-prog: config.Program  // 起動時の spec のコピー"
-    -cmd: "*exec.Cmd"
+    "-proc: *os.Process  // exec.Cmd は持たない（Start() が返す wait の中だけ）"
     -name: string
     -index: int
     "-stdout / -stderr: *os.File  // ProgramGroup が開いたものを受け取る"
     -state: State
     "-gen: uint64  // 何代目の起動か"
+    "-retries: int  // 起動失敗の連続回数。RUNNING か FATAL で 0 に戻る"
     "+New(p, name, index, stdout, stderr)": "(*Process, error)"
-    "+Start()": error
-    "+Wait()": "(*os.ProcessState, error)"
+    "+Start()": "(wait func() (*os.ProcessState, error), error)"
     "+Pid()": int
     "+ID()": "string — name:index"
     "+State()": State
     "+SetState(s)": "to() 以外からは呼ばない"
     "+Gen()": uint64
-    "+NextGen()": "uint64 — start() 以外からは呼ばない"
+    "+NextGen()": "uint64 — start() と、BACKOFF を取り消す stop() 以外からは呼ばない"
+    "+Retries()": int
+    "+NextRetries()": "int — startFailed() 以外からは呼ばない"
+    "+ResetRetries()": int
     "+Spec()": config.Program
   }
 
   関数: "パッケージ関数" {
     shape: class
 
-    "envSlice(m)": "[]string — os.Environ() に足す"
-    "OpenRedirect(path)": "(*os.File, error) — \"\" なら /dev/null。暫定"
+    "-envSlice(m)": "[]string — os.Environ() に足す"
+    "+OpenRedirect(path)": "(*os.File, error) — \"\" なら /dev/null。暫定"
   }
 
   State: "State «enumeration»" {
@@ -171,7 +174,7 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
 # ---------------------------------------------------------------- controller
 controller: "internal/controller" {
 
-  Controller: "Controller — 状態の唯一の持ち主" {
+  Controller: "Controller — 状態を書き換える唯一の主体" {
     shape: class
 
     "-groups: map[string]*ProgramGroup"
@@ -184,8 +187,11 @@ controller: "internal/controller" {
     "-sinks: map[string]*sink  // 未実装。キーは宛先パス。重複をここで畳む"
     "-view: *view  // 未実装。全体で 1 つ"
     "+New(cfg)": "(*Controller, error)"
-    "+Run()": "autostart を起動し、全プロセスが終端状態になるまでループ"
-    "-start(p)": "Start → gen++ → watcher とタイマーを張る"
+    "+Run()": "シグナルを張り autostart を起動。shutdown 後に全プロセスが終端状態になるまでループ"
+    "-start(p)": "gen++ → STARTING → Start()（失敗なら startFailed）→ watcher と starttime タイマーを張る"
+    "-startFailed(p, why)": "BACKOFF に落とし、retries × 500ms 後に再起動。startretries を超えたら FATAL"
+    "-stop(p)": "STARTING / RUNNING → STOPPING（stopsignal → stoptime → SIGKILL）。BACKOFF → STOPPED"
+    "-sendSignal(p, sig)": "kill(-pid, sig)。プロセスグループ宛"
     "-to(p, next, why)": "Transition を 1 行積んで状態を書き換える"
     "-isAllTerminal()": bool
   }
@@ -197,11 +203,13 @@ controller: "internal/controller" {
     "-procs: []*Process"
     "-stdout / -stderr: *os.File  // 現状。同じパスなら同一 *os.File"
     "-stdout / -stderr: *sink  // 未実装。Controller のレジストリから引く"
+    "-closeFd()": "New() が途中で失敗したときだけ閉じる"
   }
 
   関数: "パッケージ関数" {
     shape: class
 
+    "newProgramGroup(p, name)": "(*ProgramGroup, error) — 出力ファイルを program につき 1 回 open"
     "describe(ps)": "string — \"exit N\" | \"signal X\""
     "isExpected(ps, codes)": "bool — シグナル死は常に想定外"
   }
@@ -242,7 +250,7 @@ controller: "internal/controller" {
     -gen: uint64
     -ps: "*os.ProcessState"
     "-err: error  // wait 自体の失敗（*exec.ExitError は剥がす）"
-    "発生源: start() が張る watcher goroutine（Wait() から）"
+    "発生源: start() が張る watcher goroutine（Start() が返す wait() から）"
   }
 
   evStartTimeElapsed: {
@@ -254,14 +262,16 @@ controller: "internal/controller" {
 
   evStopTimeout: {
     shape: class
-    "（現状フィールド無し。id / gen の同梱は予定）"
-    "発生源: time.AfterFunc（未実装）"
+    -id: string
+    -gen: uint64
+    "発生源: time.AfterFunc（stop() が stoptime 秒で張る）"
   }
 
   evBackoffElapsed: {
     shape: class
-    "（現状フィールド無し。id / gen の同梱は予定）"
-    "発生源: time.AfterFunc（未実装）"
+    -id: string
+    -gen: uint64
+    "発生源: time.AfterFunc（startFailed() が retries × 500ms で張る）"
   }
 
   evStatusQuery: "evStatusQuery（未実装）" {
@@ -272,11 +282,10 @@ controller: "internal/controller" {
     "※ 片道ではなく要求/応答"
   }
 
-  evShutdown: "evShutdown（未実装）" {
+  evShutdown: {
     shape: class
-    class: planned
-    "（フィールドなし）"
-    "発生源: シグナル変換 goroutine / シェル"
+    -sig: os.Signal
+    "発生源: Run() が張るシグナル変換 goroutine（SIGINT / SIGTERM）。シェルからは未実装"
   }
 }
 
@@ -303,6 +312,7 @@ cmd: "cmd/taskmasterd — 実行ファイル" {
     +Dir: string
     +Env: "[]string"
     +SysProcAttr: "*syscall.SysProcAttr"
+    "+Stdout / +Stderr: io.Writer  // *os.File を渡す（fd 直結）"
     "+Start()": error
     "+Wait()": error
   }
@@ -325,6 +335,12 @@ cmd: "cmd/taskmasterd — 実行ファイル" {
     shape: class
     class: stdlib
     "+Setpgid: bool  // 子を新しいプロセスグループのリーダーにする"
+  }
+
+  Process: "os.Process" {
+    shape: class
+    class: stdlib
+    "+Pid: int  // kill(-pid) の宛先"
   }
 }
 
@@ -350,11 +366,14 @@ cmd.main -> controller.Controller: "Config を渡して組み立て、Run() を�
 
 process.Process -> config.Program: "prog（値コピー。reload で差し替わらない）"
 process.Process -> process.State: "state（状態を持つのは Process だけ。ProgramGroup の状態は導出値）"
-process.Process -> 標準ライブラリ.Cmd: "cmd（Start() ごとに作り直す）"
+process.Process -> 標準ライブラリ.Cmd: "Start() ごとに作る（持たない。wait の中だけ）" {
+  style.stroke-dash: 3
+}
+process.Process -> 標準ライブラリ.Process: "proc（Start() ごとに差し替わる）"
 標準ライブラリ.Cmd -> 標準ライブラリ.SysProcAttr: "Setpgid: true"
 
 # --- 合成（◆ 黒塗り）= 全体が消えれば部品も消える。排他的に所有する
-controller.Controller -> controller.ProgramGroup: "groups 1..*（寿命: reload まで）" {
+controller.Controller -> controller.ProgramGroup: "groups 0..*（寿命: reload まで。programs: {} も通る）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
@@ -378,7 +397,7 @@ controller.Controller -> process.Process: "byID（イベントの id から引�
 controller.Controller -> イベント: "events chan event で受ける（状態を書き換えるのはこのループだけ）" {
   style.stroke-dash: 3
 }
-process.Process -> イベント.evExited: "start() が張った watcher が Wait() の結果を載せて送る" {
+process.Process -> イベント.evExited: "start() が張った watcher が wait() の結果を載せて送る" {
   style.stroke-dash: 3
 }
 イベント.evExited -> 標準ライブラリ.ProcessState: ps
