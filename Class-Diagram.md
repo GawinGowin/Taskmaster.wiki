@@ -10,6 +10,7 @@
 | **◇ 集約** | 持っているが寿命は別。**ほかと共有されうる** |
 | **点線の矢印** | 依存。使うだけで持っていない |
 | 破線の箱 | 標準ライブラリ |
+| 破線・グレーの箱と矢印 | **未実装**。設計だけ決まっているもの |
 
 寿命は UML の記法では表せないので、矢印のラベルに書いている（「寿命: 1 世代」など）。
 
@@ -24,33 +25,41 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 - `EnvString` は `${VAR}` を展開する型。`Command` の要素も内部でこの型に落として展開している
 - 数値・列挙型は展開しない（設定の正しさが環境依存になるため）
 
-### `internal/process` — 子プロセスを組み立てて起動し、出力を配る
+### `internal/process` — 子プロセスを組み立てて起動する
 
-`config.Program` と index から `exec.Cmd` を組み立てる。
+`config.Program` と index から `exec.Cmd` を組み立てる。`Process` は `name:index` の**枠**で、
+`Start()` のたびに `exec.Cmd` を作り直し、何代目の起動かを `gen` で数える。
 
 - `prog` は**値のコピー**。設定を再読み込みしても、走行中のプロセスは起動時の設定を見続ける
 - `SysProcAttr{Setpgid: true}` で子を新しいプロセスグループのリーダーにする（後からグループ単位で止めるため）
 - 環境変数は**親の環境に足す**（置き換えない）。同名キーは設定が勝つ
+- 出力は `ProgramGroup` が `O_APPEND` で開いた `*os.File`（未指定なら `/dev/null`）をそのまま子に渡す。
+  パイプで受けて配る `pump` / `sink` / `view` は設計だけで未実装（グレーの箱）
 
 ### `cmd/taskmasterd` — 実行ファイル
 
-`-c` で設定ファイルのパスを受け取り、`config.Load` で読んでから監視を始める。
+`-c` で設定ファイルのパスを受け取り、`config.Load` で読み、`controller.New` で組み立てて `Run()` を回す。
 
 ### `internal/controller`
 
-3 層のいちばん上と真ん中。イベント型と `Status` / `Transition` もここに属する。
+3 層のいちばん上と真ん中。イベント型もここに属する。状態機械の語彙（`State` / `Transition` / `Status`）は
+`internal/process` にあり、`controller` はそれを使う側。
 `internal/process` は下の層なので、依存は **controller → process** の一方向だけになる（逆流させない）。
 
 | 名前 | 1 対 1 で対応するもの | 個数 |
 |---|---|---|
 | `Controller` | taskmasterd 全体 | 1 |
 | `ProgramGroup` | 設定の program 1 エントリ（`healthy`） | program の数 |
-| `Process` | 起動した OS プロセス 1 本（`healthy:0`） | `numprocs` の数 |
+| `Process` | `healthy:0` という枠。OS プロセスは `Start()` ごとに作り直す | `numprocs` の数 |
 
 所有について決まっていること:
 
 - **状態を書き換えるのは `Controller` のループ 1 本だけ**。`State` を持つのは `Process` で、
   `ProgramGroup` の状態は表示用の導出値（`numprocs` で `app:0` が RUNNING、`app:1` が BACKOFF は正しい姿）
+- `Controller` はイベントの `id` から `Process` を引く表（`byID`）を持つ。`Process` は `ProgramGroup` への逆参照を持たない
+
+出力の層（`sink` / `view`）は決めてあるが未実装。いまは `ProgramGroup` が `O_APPEND` で開いた `*os.File` を子に直接渡している。
+
 - **`sink` の所有は `Controller` が持つ `map[宛先パス]*sink` のレジストリ**。
   `ProgramGroup` は自分のパスしか知らず重複を判定できないので、畳むのはレジストリ側。
   `ProgramGroup` が持つのはそこから引いた**ポインタ**（同じパスなら `stdout` と `stderr` が同一）
@@ -59,32 +68,35 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 
 ### イベント — `Controller` のループの語彙
 
-`Controller` は `events chan any` でだけ外と繋がる。イベントは値を運ぶだけで振る舞いを持たない
+`Controller` は `events chan event` でだけ外と繋がる。`event` は `isEvent()` を持つだけの封印 interface で、
+イベントは値を運ぶだけで振る舞いを持たない
 （`evStatusQuery` だけは返信用 channel を同梱するので、片道ではなく要求/応答）。
 
 発生源は 4 系統で、**どれも状態を読み書きしない**。
 
-| 発生源 | 送るもの |
-|---|---|
-| watcher goroutine（1 プロセスに 1 本、`Wait()` するだけ） | `evExited` |
-| `time.AfterFunc`（ランタイムが専用の goroutine で呼ぶ） | `evStartTimeElapsed` / `evStopTimeout` / `evBackoffElapsed` |
-| シグナル変換 goroutine | shutdown / reload |
-| シェル（readline の goroutine） | コマンド / `evStatusQuery` |
+| 発生源 | 送るもの | 現状 |
+|---|---|---|
+| watcher goroutine（1 プロセスに 1 本、`Wait()` するだけ） | `evExited` | 実装済み |
+| `time.AfterFunc`（ランタイムが専用の goroutine で呼ぶ） | `evStartTimeElapsed` / `evStopTimeout` / `evBackoffElapsed` | `evStartTimeElapsed` のみ |
+| シグナル変換 goroutine | shutdown / reload | 未実装 |
+| シェル（readline の goroutine） | コマンド / `evStatusQuery` | 未実装 |
 
-watcher もタイマーも `Controller.start()` の中で**作られる**が、**送るのは `start()` が返ったあと**。
-その間にプロセスが入れ替わっている可能性があるので、受け取った側が代を照合する（`gen`）。
+watcher もタイマーも `Controller.start()` の中で**作られる**。届く順は保証されず、届くまでにプロセスが
+入れ替わっている可能性があるので、受け取った側が代を照合する（`gen`）。処理はループ 1 本で逐次。
 
-### 記録 — 外へ渡す値
+### 記録 — 外へ渡す値（`internal/process`）
 
 - `Status` は `status` 表示用のスナップショット。`kubectl get pods` の 1 行ぶんに近い。
-  **生の状態ではなくコピー**を返信 channel で渡す（共有すると `-race` に出る）
-- `Transition` は `to()` が 1 行積む状態遷移の記録。**イベントログの行とテストの検証材料が同じもの**
+  **生の状態ではなくコピー**を返信 channel で渡す（共有すると `-race` に出る）。
+  型はあるが、作る側（`snapshot()`）と返信 channel は未実装
+- `Transition` は `to()` が 1 行積む状態遷移の記録。**イベントログの行とテストの検証材料が同じもの**。
+  いまは stdout に print していて、ファイルへの書き出しは未実装
 
 ## この図に無いもの
 
 制御シェル（readline とコマンド）、設定の動的リロードの差分計算、イベントログの書き出し、
-umask の踏み台。名前が決まっていないので置いていないものもある
-（reload とシェルコマンドのイベント、`Status` の pid / uptime / 再起動回数 / 直近終了コード）。
+umask の踏み台。名前が決まっていないので置いていないものもある（reload とシェルコマンドのイベント）。
+`Status` の pid / uptime / 再起動回数 / 直近終了コードは名前未決のまま図に載せている。
 
 ## 図の再生成
 

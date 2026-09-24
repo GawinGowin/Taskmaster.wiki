@@ -1,4 +1,4 @@
-# Taskmaster のクラス図。実装済みのものと、これから作るもの（破線・グレー）を描く。
+# Taskmaster のクラス図。実装済みのものと、これから作るもの（破線・グレー = 未実装）を 1 枚に描く。
 # 型名は Controller / ProgramGroup / Process。
 # 再生成: d2 diagrams/class.d2 diagrams/class.svg
 #         d2 diagrams/class.d2 diagrams/class.png
@@ -16,6 +16,14 @@ classes: {
     style: {
       stroke-dash: 4
       opacity: 0.8
+    }
+  }
+  planned: {
+    style: {
+      stroke-dash: 3
+      stroke: "#888888"
+      font-color: "#888888"
+      opacity: 0.6
     }
   }
 }
@@ -90,35 +98,34 @@ config: "internal/config — 設定を読んで検証する" {
 }
 
 # ---------------------------------------------------------------- process
-process: "internal/process — 子プロセスを組み立てて起動し、出力を配る" {
-  Process: {
+process: "internal/process — 子プロセスを組み立てて起動する" {
+  Process: "Process — name:index の枠。Start() ごとに exec.Cmd を作り直す" {
     shape: class
 
     "-prog: config.Program  // 起動時の spec のコピー"
     -cmd: "*exec.Cmd"
     -name: string
     -index: int
-    "-state: State  // 未実装（状態機械）"
-    "+New(name, index, prog)": "(*Process, error)"
+    "-stdout / -stderr: *os.File  // ProgramGroup が開いたものを受け取る"
+    -state: State
+    "-gen: uint64  // 何代目の起動か"
+    "+New(p, name, index, stdout, stderr)": "(*Process, error)"
     "+Start()": error
+    "+Wait()": "(*os.ProcessState, error)"
+    "+Pid()": int
     "+ID()": "string — name:index"
-    "-envSlice(m)": "[]string — os.Environ() に足す"
+    "+State()": State
+    "+SetState(s)": "to() 以外からは呼ばない"
+    "+Gen()": uint64
+    "+NextGen()": "uint64 — start() 以外からは呼ばない"
+    "+Spec()": config.Program
   }
 
-  view: {
+  関数: "パッケージ関数" {
     shape: class
 
-    -mu: sync.Mutex
-    -w: io.Writer
-  }
-
-  sink: {
-    shape: class
-
-    -mu: sync.Mutex
-    -f: "*os.File"
-    -bw: "*bufio.Writer"
-    -timer: "*time.Timer"
+    "envSlice(m)": "[]string — os.Environ() に足す"
+    "OpenRedirect(path)": "(*os.File, error) — \"\" なら /dev/null。暫定"
   }
 
   State: "State «enumeration»" {
@@ -132,11 +139,30 @@ process: "internal/process — 子プロセスを組み立てて起動し、出�
     Exited
     Fatal
     "+String()": string
-    "+Terminal()": "bool — Stopped / Exited / Fatal"
+    "+IsTerminal()": "bool — Stopped / Exited / Fatal"
   }
 
-  pump: "pump «utility, stateless»" {
+  view: "view（未実装）" {
     shape: class
+    class: planned
+
+    -mu: sync.Mutex
+    -w: io.Writer
+  }
+
+  sink: "sink（未実装）" {
+    shape: class
+    class: planned
+
+    -mu: sync.Mutex
+    -f: "*os.File"
+    -bw: "*bufio.Writer"
+    -timer: "*time.Timer"
+  }
+
+  pump: "pump «utility, stateless»（未実装）" {
+    shape: class
+    class: planned
 
     "+pump(r, id, pid, sep, sink, view)"
   }
@@ -145,16 +171,23 @@ process: "internal/process — 子プロセスを組み立てて起動し、出�
 # ---------------------------------------------------------------- controller
 controller: "internal/controller" {
 
-  Controller: {
+  Controller: "Controller — 状態の唯一の持ち主" {
     shape: class
 
     "-groups: map[string]*ProgramGroup"
-    "-order: []string"
-    "-events: chan any"
+    "-order: []string  // 起動順（program 名の昇順）"
+    "-events: chan event  // event は isEvent() を持つだけの封印 interface。バッファ 64"
     "-shutdown: bool"
-    "-log: []Transition"
-    "-sinks: map[string]*sink  // キーは宛先パス。重複をここで畳む"
-    "-view: *view  // 全体で 1 つ"
+    "-log: []process.Transition"
+    "-t0: time.Time  // Transition.At の起点"
+    "-byID: map[string]*Process  // イベントの id から引く"
+    "-sinks: map[string]*sink  // 未実装。キーは宛先パス。重複をここで畳む"
+    "-view: *view  // 未実装。全体で 1 つ"
+    "+New(cfg)": "(*Controller, error)"
+    "+Run()": "autostart を起動し、全プロセスが終端状態になるまでループ"
+    "-start(p)": "Start → gen++ → watcher とタイマーを張る"
+    "-to(p, next, why)": "Transition を 1 行積んで状態を書き換える"
+    "-isAllTerminal()": bool
   }
 
   ProgramGroup: "ProgramGroup — numprocs 個のプロセスを管理する" {
@@ -162,13 +195,20 @@ controller: "internal/controller" {
 
     "-spec: config.Program"
     "-procs: []*Process"
-    "-stdout: *sink  // Controller のレジストリから引く"
-    "-stderr: *sink  // 同じパスなら stdout と同一ポインタ"
+    "-stdout / -stderr: *os.File  // 現状。同じパスなら同一 *os.File"
+    "-stdout / -stderr: *sink  // 未実装。Controller のレジストリから引く"
+  }
+
+  関数: "パッケージ関数" {
+    shape: class
+
+    "describe(ps)": "string — \"exit N\" | \"signal X\""
+    "isExpected(ps, codes)": "bool — シグナル死は常に想定外"
   }
 }
 
 # ---------------------------------------------------------------- 記録
-記録: "記録 — 外へ渡す値（internal/controller）" {
+記録: "記録 — 外へ渡す値（internal/process/state.go）" {
 
   Status: "Status — status 表示用のスナップショット" {
     shape: class
@@ -176,8 +216,8 @@ controller: "internal/controller" {
     +ID: "string  // name:index"
     +State: State
     +Gen: uint64
-    "+Pid / Uptime / Retries / LastExit": "イベントループが要求（名前は未決）"
-    "※ 生の状態ではなくコピー。共有すると -race に出る"
+    "+Pid / Uptime / Retries / LastExit": "未実装（名前は未決）"
+    "※ 生の状態ではなくコピー。共有すると -race に出る。作る側（snapshot）は未実装"
   }
 
   Transition: "Transition — 状態遷移 1 回分" {
@@ -188,51 +228,53 @@ controller: "internal/controller" {
     +From: State
     +To: State
     +Why: string
+    "+String()": "string — ログ 1 行の形式"
     "※ イベントログの行とテストの検証材料が同じもの"
   }
 }
 
 # ---------------------------------------------------------------- イベント
-イベント: "イベント — Controller のループの語彙（internal/controller）" {
+イベント: "イベント — Controller のループの語彙（internal/controller/event.go）" {
 
   evExited: {
     shape: class
     -id: string
     -gen: uint64
     -ps: "*os.ProcessState"
-    "発生源: watcher goroutine（Wait() から）"
+    "-err: error  // wait 自体の失敗（*exec.ExitError は剥がす）"
+    "発生源: start() が張る watcher goroutine（Wait() から）"
   }
 
   evStartTimeElapsed: {
     shape: class
     -id: string
     -gen: uint64
-    "発生源: time.AfterFunc"
+    "発生源: time.AfterFunc（start() が張る）"
   }
 
   evStopTimeout: {
     shape: class
-    -id: string
-    -gen: uint64
-    "発生源: time.AfterFunc"
+    "（現状フィールド無し。id / gen の同梱は予定）"
+    "発生源: time.AfterFunc（未実装）"
   }
 
   evBackoffElapsed: {
     shape: class
-    -id: string
-    -gen: uint64
-    "発生源: time.AfterFunc"
+    "（現状フィールド無し。id / gen の同梱は予定）"
+    "発生源: time.AfterFunc（未実装）"
   }
 
-  evStatusQuery: {
+  evStatusQuery: "evStatusQuery（未実装）" {
     shape: class
+    class: planned
     -reply: "chan []Status"
     "発生源: シェル（readline の goroutine）"
     "※ 片道ではなく要求/応答"
   }
 
-  evShutdown: {
+  evShutdown: "evShutdown（未実装）" {
     shape: class
+    class: planned
     "（フィールドなし）"
     "発生源: シグナル変換 goroutine / シェル"
   }
@@ -243,9 +285,9 @@ cmd: "cmd/taskmasterd — 実行ファイル" {
   main: {
     shape: class
 
-    "-cfgPath: string  // -c"
-    "-showVersion: bool  // -V"
-    "+run()": error
+    "-cfgPath: *string  // -c（既定 taskmasterd.yaml）"
+    "-showVersion: *bool  // -V"
+    "-run()": "error — config.Load → controller.New → Run"
   }
 }
 
@@ -263,6 +305,13 @@ cmd: "cmd/taskmasterd — 実行ファイル" {
     +SysProcAttr: "*syscall.SysProcAttr"
     "+Start()": error
     "+Wait()": error
+  }
+
+  File: "os.File" {
+    shape: class
+    class: stdlib
+    "+Write(p)": "(int, error)"
+    "+Close()": error
   }
 
   ProcessState: "os.ProcessState" {
@@ -294,14 +343,14 @@ config.Command -> config.EnvString: "要素ごとに Decode して展開する" 
 config.入口 -> config.Config: "デコードして返す"
 
 cmd.main -> config.入口: "config.Load(*cfgPath)"
-cmd.main -> controller.Controller: "Config を渡して組み立て、ループを回す" {
+cmd.main -> controller.Controller: "Config を渡して組み立て、Run() を回す" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
 
 process.Process -> config.Program: "prog（値コピー。reload で差し替わらない）"
 process.Process -> process.State: "state（状態を持つのは Process だけ。ProgramGroup の状態は導出値）"
-process.Process -> 標準ライブラリ.Cmd: cmd
+process.Process -> 標準ライブラリ.Cmd: "cmd（Start() ごとに作り直す）"
 標準ライブラリ.Cmd -> 標準ライブラリ.SysProcAttr: "Setpgid: true"
 
 # --- 合成（◆ 黒塗り）= 全体が消えれば部品も消える。排他的に所有する
@@ -313,50 +362,75 @@ controller.ProgramGroup -> process.Process: "procs 1..*（numprocs 個。寿命:
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
-process.Process -> process.pump: "2（stdout / stderr。寿命: 1 世代）" {
+controller.ProgramGroup -> 標準ライブラリ.File: "stdout / stderr（現状。program 単位で 1 回 open し、numprocs 個の子で共有）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
-}
-
-controller.Controller -> process.sink: "sinks（宛先パスごとに 1 枚。寿命: プロセス終了まで）" {
-  source-arrowhead.shape: diamond
-  source-arrowhead.style.filled: true
-}
-controller.Controller -> process.view: "view（全体で 1 つ）" {
-  source-arrowhead.shape: diamond
-  source-arrowhead.style.filled: true
-}
-
-# --- 集約（◇ 白抜き）= 持っているが寿命は別。ほかと共有されうる
-controller.ProgramGroup -> process.sink: "stdout / stderr（レジストリから引いたポインタ。別 program と共有されうる）" {
-  source-arrowhead.shape: diamond
-  source-arrowhead.style.filled: false
-}
-
-controller.Controller -> イベント: "events chan any で受ける（状態を書き換えるのはこのループだけ）" {
-  style.stroke-dash: 3
 }
 controller.Controller -> 記録.Transition: "log — to() が 1 行積む" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
+
+# --- 依存（点線）= 使うだけ。持っていない
+controller.Controller -> process.Process: "byID（イベントの id から引く。所有は ProgramGroup）" {
+  style.stroke-dash: 3
+}
+controller.Controller -> イベント: "events chan event で受ける（状態を書き換えるのはこのループだけ）" {
+  style.stroke-dash: 3
+}
+process.Process -> イベント.evExited: "start() が張った watcher が Wait() の結果を載せて送る" {
+  style.stroke-dash: 3
+}
+イベント.evExited -> 標準ライブラリ.ProcessState: ps
+記録.Transition -> process.State: "From / To"
+記録.Status -> process.State: State
+
+# --- 未実装（破線・グレー）= 設計だけ決まっている
+process.Process -> process.pump: "2（stdout / stderr。寿命: 1 世代）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+  style.stroke-dash: 3
+  style.stroke: "#888888"
+  style.font-color: "#888888"
+}
+controller.Controller -> process.sink: "sinks（宛先パスごとに 1 枚。寿命: プロセス終了まで）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+  style.stroke-dash: 3
+  style.stroke: "#888888"
+  style.font-color: "#888888"
+}
+controller.Controller -> process.view: "view（全体で 1 つ）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+  style.stroke-dash: 3
+  style.stroke: "#888888"
+  style.font-color: "#888888"
+}
+controller.ProgramGroup -> process.sink: "stdout / stderr（レジストリから引いたポインタ。別 program と共有されうる）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: false
+  style.stroke-dash: 3
+  style.stroke: "#888888"
+  style.font-color: "#888888"
+}
 controller.Controller -> 記録.Status: "snapshot() が作るコピー" {
   style.stroke-dash: 3
+  style.stroke: "#888888"
+  style.font-color: "#888888"
 }
 イベント.evStatusQuery -> 記録.Status: "reply chan []Status" {
   style.stroke-dash: 3
+  style.stroke: "#888888"
+  style.font-color: "#888888"
 }
-記録.Transition -> process.State: "From / To"
-記録.Status -> process.State: State
-イベント.evExited -> 標準ライブラリ.ProcessState: ps
-process.Process -> イベント.evExited: "watcher が Wait() の結果を載せて送る" {
-  style.stroke-dash: 3
-}
-
-# --- 依存（点線）= 使うだけ。持っていない
 process.pump -> process.sink: "書き込む（素のバイト列）" {
   style.stroke-dash: 3
+  style.stroke: "#888888"
+  style.font-color: "#888888"
 }
 process.pump -> process.view: "書き込む（name:index/pid を付ける）" {
   style.stroke-dash: 3
+  style.stroke: "#888888"
+  style.font-color: "#888888"
 }
