@@ -1,7 +1,5 @@
 # プロセスのライフサイクル
 
-<sup>ステータス: 実装済み（コード [953ec73](https://github.com/GawinGowin/Taskmaster/tree/953ec73)、2026-09-24 時点）。制御シェルからの手動 `start` / `stop` と、SIGHUP による設定の再読み込みは未実装。</sup>
-
 taskmasterd が子プロセス 1 本をどう扱うか。状態は 7 つで、名前は本家 supervisor と同じ（`UNKNOWN` は持たない）。
 状態を持つのは `Process`（`name:index` の枠）で、書き換えるのは `Controller` のループ 1 本だけ（[並行モデル](Concurrency-Model)）。
 
@@ -93,25 +91,19 @@ taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る�
 
 ## 遷移のログ
 
-状態が変わるたびに 1 行、標準出力に出る（ファイルへの書き出しは未実装）。左から、起動からの経過秒、`name:index`、遷移、理由。
-`gen=N` は何代目の起動か。
+状態が変わるたびに 1 行、`-l` のファイルに `msg=transition` の行が出る。`gen=N` は何代目の起動か。
+属性の意味とレベルの付け方は[イベントログ](Event-Log)。
 
 ```
-  0.00s  healthy:0    STOPPED  → STARTING  gen=1
-  3.00s  healthy:0    STARTING → RUNNING
-  4.01s  crashloop:0  RUNNING  → EXITED    exit 42 (expected=false)
-  4.01s  crashloop:0  EXITED   → STARTING  gen=2
-  0.04s  earlyexit:0  STARTING → BACKOFF   retry (1/2) exit 1
-  1.62s  earlyexit:0  BACKOFF  → FATAL     retries exceed: exit 1
- 11.02s  stubborn:0   RUNNING  → STOPPING  sent terminated, kill in 5s
- 16.03s  stubborn:0   STOPPING → STOPPED   expected stop (signal killed)
+level=INFO  msg=transition id=healthy:0 from=STOPPED to=STARTING gen=1
+level=INFO  msg=transition id=healthy:0 from=STARTING to=RUNNING gen=1 pid=48215 starttime=3
+level=WARN  msg=transition id=crashloop:0 from=RUNNING to=EXITED gen=1 pid=48213 exitcode=42 expected=false
+level=INFO  msg=transition id=crashloop:0 from=EXITED to=STARTING gen=2
+level=WARN  msg=transition id=earlyexit:0 from=STARTING to=BACKOFF gen=1 pid=48214 exitcode=1 retries=1 startretries=2 delay=500ms
+level=ERROR msg=transition id=earlyexit:0 from=BACKOFF to=FATAL gen=3 retries=3 startretries=2
+level=INFO  msg=transition id=stubborn:0 from=RUNNING to=STOPPING gen=1 pid=48219 stopsignal=15 stoptime=5 by=shutdown
+level=WARN  msg=kill id=stubborn:0 gen=1 pid=48219 signal=9 stoptime=5
+level=INFO  msg=transition id=stubborn:0 from=STOPPING to=STOPPED gen=1 pid=48219 signal=9
 ```
 
-（時刻は説明用。各 program の中身は[検証シナリオ](Test-Scenarios)）
-
-## 未実装
-
-- 制御シェルからの `start` / `stop` / `restart`（`FATAL` から手動で復帰する経路を含む）
-- SIGHUP と `reload` による設定の再読み込み（[本家との違い](Differences-From-Supervisord)）
-- `umask` の適用（いまは設定の検証だけ）
-- 遷移ログのファイル出力
+（先頭の `time=` は省き、`level` の後ろは桁を揃えてある。pid は説明用。各 program の中身は[検証シナリオ](Test-Scenarios)）

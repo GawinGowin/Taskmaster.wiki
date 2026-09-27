@@ -76,12 +76,12 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 
 発生源は 4 系統で、**どれも状態を読み書きしない**。
 
-| 発生源 | 送るもの | 現状 |
-|---|---|---|
-| watcher goroutine（1 プロセスに 1 本、`Start()` が返す `wait()` を 1 回呼ぶだけ） | `evExited` | 実装済み |
-| `time.AfterFunc`（ランタイムが専用の goroutine で呼ぶ） | `evStartTimeElapsed` / `evStopTimeout` / `evBackoffElapsed` | 実装済み（`start()` / `stop()` / `startFailed()` が張る） |
-| シグナル変換 goroutine（`Run()` が張る） | `evShutdown` / reload | shutdown は実装済み（SIGINT / SIGTERM）。reload は未実装（SIGHUP は stderr に一言出して無視） |
-| シェル（readline の goroutine） | コマンド / `evStatusQuery` | 未実装 |
+| 発生源 | 送るもの |
+|---|---|
+| watcher goroutine（1 プロセスに 1 本、`Start()` が返す `wait()` を 1 回呼ぶだけ） | `evExited` |
+| `time.AfterFunc`（ランタイムが専用の goroutine で呼ぶ） | `evStartTimeElapsed` / `evStopTimeout` / `evBackoffElapsed` |
+| シグナル変換 goroutine（`Run()` が張る） | `evShutdown` / reload |
+| シェル（readline の goroutine） | コマンド / `evStatusQuery` |
 
 watcher と starttime のタイマーは `start()`、バックオフのタイマーは `startFailed()`、stoptime のタイマーは `stop()` の中で**作られる**
 （シグナル変換 goroutine は `Run()` が張る）。届く順は保証されず、届くまでにプロセスが
@@ -93,7 +93,7 @@ watcher と starttime のタイマーは `start()`、バックオフのタイマ
   **生の状態ではなくコピー**を返信 channel で渡す（共有すると `-race` に出る）。
   型はあるが、作る側（`snapshot()`）と返信 channel は未実装
 - `Transition` は `to()` が 1 行積む状態遷移の記録。**イベントログの行とテストの検証材料が同じもの**。
-  いまは stdout に print していて、ファイルへの書き出しは未実装
+  書き出し先は `-l` のファイル（[イベントログ](Event-Log)）
 
 ## この図に無いもの
 

@@ -1,7 +1,5 @@
 # 並行モデル
 
-<sup>ステータス: 実装済み（コード [953ec73](https://github.com/GawinGowin/Taskmaster/tree/953ec73)、2026-09-24 時点）。制御シェルからのコマンドと、`status` のための返信 channel は未実装。</sup>
-
 taskmasterd の中で goroutine がどう分かれ、状態をどう守っているか。[クラス図](Class-Diagram)の「イベント」節の背景。
 
 ## 単一ライター
@@ -49,10 +47,12 @@ case evStartTimeElapsed:
     if p.Gen() != ev.gen || p.State() != process.Starting { continue } // 代が違う。捨てる
 ```
 
-`gen` を進めるのは `start()` と、プロセスが存在しない `BACKOFF` を打ち切る `stop()` だけ。**停止処理で進めてはいけない。**
+`gen` を進めるのは `start()` だけ。**停止処理で進めてはいけない。**
 `stop()` で進めてから停止シグナルを送ると、そのプロセスの watcher が送る `evExited` まで「代が違う」と捨てられ、`STOPPING` から永久に抜けなくなる。
 
 タイマーは取り消さない。`stoptime` の前にプロセスが死んでも `evStopTimeout` はあとから届くが、状態が `STOPPING` ではないので捨てられる。
+`BACKOFF` を打ち切って `STOPPED` にしたときも同じで、残っている backoff のタイマーは状態が `BACKOFF` ではないので捨てられる。
+もう一度 `BACKOFF` に戻るには `start()` を通るしかなく、そこで `gen` が進むので、古いタイマーが新しい代に化けることも無い。
 
 ## 死の回収は `cmd.Wait()` に一本化
 
@@ -69,8 +69,8 @@ case evStartTimeElapsed:
 ## 遷移は 1 か所で
 
 状態を変える口は [`to(p, next, why)`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/internal/controller/controller.go#L171-L176) の 1 か所。
-ここで `Transition`（経過時間・`name:index`・`from → to`・理由）を 1 行積んで標準出力に出す。状態機械のデバッグとイベントログの下地が同じもの
-（[プロセスのライフサイクル](Process-Lifecycle)）。
+ここで `Transition`（`name:index`・`from → to`・理由）を 1 行積み、`-l` のファイルに `msg=transition` の行として書く。状態機械のデバッグとイベントログが同じもの
+（[イベントログ](Event-Log)）。
 
 `Process.SetState` / `NextGen` / `NextRetries` は公開メソッドだが、呼んでよいのは `Controller` の決まった関数だけ。
 いまはコメントで守っているだけで、型で強制する仕組みは無い。

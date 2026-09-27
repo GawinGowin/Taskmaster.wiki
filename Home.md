@@ -11,7 +11,8 @@
 > [クラス図](Class-Diagram)／
 > [出力の多重化](Output-Multiplexing)（設計）／
 > [本家 supervisord と意図的に違えるところ](Differences-From-Supervisord)／
-> [検証シナリオ](Test-Scenarios)（`configs/taskmasterd.yaml` と `scripts/test.sh`）。
+> [検証シナリオ](Test-Scenarios)（`configs/taskmasterd.yaml` と `scripts/test.sh`）／
+> [イベントログ](Event-Log)（`-l` のファイルに何が 1 行ずつ出るか）。
 > 使い方と設定ファイルの仕様は [README](https://github.com/GawinGowin/Taskmaster#readme)。
 
 ---

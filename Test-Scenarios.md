@@ -1,8 +1,7 @@
 # 検証シナリオ
 
-<sup>ステータス: 設定と被験プロセスは揃っている。自動化された E2E テストは無く、手で動かして遷移ログを読む。</sup>
-
 ディフェンスで試される「手動 kill」「起動失敗」「大量出力」を手で再現するための道具。公開 repo の 2 ファイルで完結する。
+手で動かして[イベントログ](Event-Log)を読む。
 
 - [`scripts/test.sh`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/scripts/test.sh) — 被験プロセス。環境変数でふるまいを切り替える 1 本のスクリプト
 - [`configs/taskmasterd.yaml`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/configs/taskmasterd.yaml) — 機能 1 つ = program 1 つで並べた設定（11 program）

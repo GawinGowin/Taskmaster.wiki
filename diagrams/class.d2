@@ -117,7 +117,7 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     "+State()": State
     "+SetState(s)": "to() 以外からは呼ばない"
     "+Gen()": uint64
-    "+NextGen()": "uint64 — start() と、BACKOFF を取り消す stop() 以外からは呼ばない"
+    "+NextGen()": "uint64 — start() 以外からは呼ばない"
     "+Retries()": int
     "+NextRetries()": "int — startFailed() 以外からは呼ばない"
     "+ResetRetries()": int
