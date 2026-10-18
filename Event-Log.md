@@ -66,8 +66,8 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 |---|---|---|
 | `STOPPED` / `EXITED` / `BACKOFF` / `FATAL` → `STARTING` | なし（何による起動かは `from` で分かる。`FATAL` からはシェルの `start` が入ってから） | `from=EXITED to=STARTING gen=2` |
 | `STARTING → RUNNING` | `starttime` | `starttime=3` |
-| `STARTING → BACKOFF` | 死に方、`retries` `startretries`、再試行するなら `delay` | `exitcode=1 retries=1 startretries=2 delay=500ms`、`err="fork/exec /x: no such file or directory" retries=1 startretries=3 delay=500ms` |
-| `BACKOFF → FATAL` | `retries` `startretries` | `retries=3 startretries=2` |
+| `STARTING → BACKOFF` | 死に方、`retries` `startretries`、再試行するなら `delay`（上限を超えた回は付かず、同じ時刻に `→ FATAL` の行が続く） | `exitcode=1 retries=1 startretries=2 delay=500ms`、`err="fork/exec /x: no such file or directory" retries=1 startretries=3 delay=500ms` |
+| `BACKOFF → FATAL` | `retries` `startretries`（**単独では出ない**。直前に `delay` の無い `STARTING → BACKOFF` が同じ時刻に出て、死に方と `pid` はそちらに載る） | `retries=3 startretries=2` |
 | `BACKOFF → STOPPED` | `by` | `by=shutdown` |
 | `RUNNING → EXITED` | 死に方、`expected` | `exitcode=42 expected=false`、`signal=9 expected=false`、`exitcode=0 expected=true` |
 | `STARTING` / `RUNNING` → `STOPPING` | `stopsignal` `stoptime` `by` | `stopsignal=15 stoptime=10 by=shutdown` |
