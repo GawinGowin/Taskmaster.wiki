@@ -31,18 +31,18 @@ stateDiagram-v2
 | `EXITED` | `RUNNING` から死んだ。期待どおりかどうかは `exitcodes` 次第 | ○ |
 | `FATAL` | 起動失敗が続いて諦めた | ○ |
 
-「終端」は shutdown の完了判定に使う（後述）。定義は [`state.go`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/internal/process/state.go#L8-L26)。
+「終端」は shutdown の完了判定に使う（後述）。定義は [`state.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/process/state.go#L3-L21)。
 
 ## 判断の分かれ目は 4 つ
 
-プロセスが死んだと分かったとき、そのときの状態で処理が変わる（[`Run()` の `evExited`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/internal/controller/controller.go#L92-L133)）。
+プロセスが死んだと分かったとき、そのときの状態で処理が変わる（[`Run()` の `evExited`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L91-L133)）。
 
 1. **`STARTING` 中に死んだら「起動失敗」。** 終了コードが `exitcodes` に載っていても起動失敗として扱う。`startretries` はここでだけ消費される
 2. **`RUNNING` から死んだら `autorestart` で決める。** `never` は上げ直さない。`always` は必ず上げ直す。`unexpected` は `exitcodes` に無い終了コードか、シグナルで死んだときだけ上げ直す。どの場合も一度 `EXITED` を通す
 3. **`STOPPING` から死んだら上げ直さない。** こちらの指示で止めたのだから
 4. **shutdown 中は何があっても上げ直さない**
 
-シグナルで死んだ場合は常に「期待しない終了」。終了コードとシグナル死の区別は `os.ProcessState` から取る（[`describe` / `isExpected`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/internal/controller/controller.go#L306-L325)）。
+シグナルで死んだ場合は常に「期待しない終了」。終了コードとシグナル死の区別は `os.ProcessState` から取る（[`death` / `isExpected`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L372-L394)）。
 
 > [!IMPORTANT]
 > **`startretries` は「起動に失敗した」回数であって「再起動した」回数ではない。**
@@ -58,7 +58,7 @@ stateDiagram-v2
 `exec` 自体の失敗（実行ファイルが無い、権限が無い、`workingdir` が無い）も同じ経路を通る。`STARTING` に入ったあとで失敗した扱いになり、
 `FATAL` に直行はしない。
 
-500 ms という単位は暫定値（本家は 1 秒単位）。実装は [`startFailed`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/internal/controller/controller.go#L203-L217)。
+500 ms という単位は暫定値（本家は 1 秒単位）。実装は [`startFailed`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L241-L267)。
 
 ## 停止は 3 段
 
@@ -73,21 +73,21 @@ taskmaster は常にグループ宛（設定項目を増やさない）。
 `stoptime` 内に死ねば `STOPPED`。過ぎれば `SIGKILL` を送り、死んだ時点で `STOPPED`。どちらも `EXITED` ではなく `STOPPED` になる。
 `BACKOFF` で待っているプロセスを止める場合はプロセスが存在しないので、再試行を取り消してそのまま `STOPPED`。
 
-実装は [`stop`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/internal/controller/controller.go#L219-L238) と
-[`sendSignal`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/internal/controller/controller.go#L249-L261)。
-送り先がすでに居ない（`ESRCH`）ときはその旨を出して続ける。
+実装は [`stop`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L269-L294) と
+[`sendSignal`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L305-L327)。
+送れなかったときは `msg=signal_error` を書いて続ける（送り先がすでに居ない `ESRCH` なら INFO、それ以外は ERROR）。
 
 ## shutdown（SIGINT / SIGTERM）
 
-taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る（[`Run()`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/internal/controller/controller.go#L54-L79)）。
+taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る（[`Run()` の `evSignal`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L144-L173)）。
 
 1. shutdown フラグを立てる。以後、死んだプロセスを上げ直さない
 2. すべてのプロセスに上の停止を掛ける（program 名の昇順）
 3. 全プロセスが終端状態（`STOPPED` / `EXITED` / `FATAL`）になったらループを抜けて終了する
 
 ループを抜けるのは shutdown のときだけ。**全 program が自然に終わっても taskmasterd は終わらず、次のシグナルを待ち続ける**。
-2 回目の `SIGINT` / `SIGTERM` は `already shutting down` と出して無視する。`SIGHUP` は受け取るが、設定の再読み込みは未実装なので
-`ignored` と出して何もしない。
+2 回目の `SIGINT` / `SIGTERM` は `msg=signal action=ignore reason=already_shutting_down` を書いて無視する。`SIGHUP` は受け取るが、
+設定の再読み込みは未実装なので `action=ignore reason=not_implemented` を書いて何もしない。
 
 ## 遷移のログ
 

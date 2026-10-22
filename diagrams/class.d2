@@ -181,18 +181,17 @@ controller: "internal/controller" {
     "-order: []string  // 起動順（program 名の昇順）"
     "-events: chan event  // event は isEvent() を持つだけの封印 interface。バッファ 64"
     "-shutdown: bool"
-    "-log: []process.Transition"
-    "-t0: time.Time  // Transition.At の起点"
+    "-logger: *slog.Logger  // Run(logger) で受ける。書くのはこのループだけ"
     "-byID: map[string]*Process  // イベントの id から引く"
     "-sinks: map[string]*sink  // 未実装。キーは宛先パス。重複をここで畳む"
     "-view: *view  // 未実装。全体で 1 つ"
     "+New(cfg)": "(*Controller, error)"
-    "+Run()": "シグナルを張り autostart を起動。shutdown 後に全プロセスが終端状態になるまでループ"
-    "-start(p)": "gen++ → STARTING → Start()（失敗なら startFailed）→ watcher と starttime タイマーを張る"
-    "-startFailed(p, why)": "BACKOFF に落とし、retries × 500ms 後に再起動。startretries を超えたら FATAL"
+    "+Run(logger)": "シグナルを張り autostart を起動。shutdown 後に全プロセスが終端状態になるまでループ"
+    "-start(p)": "gen++ → STARTING → Start()（失敗なら startFailed）→ msg=spawn → watcher と starttime タイマーを張る"
+    "-startFailed(p, how)": "how は死に方の属性。BACKOFF に落とし、retries × 500ms 後に再起動。startretries を超えたら FATAL"
     "-stop(p)": "STARTING / RUNNING → STOPPING（stopsignal → stoptime → SIGKILL）。BACKOFF → STOPPED"
-    "-sendSignal(p, sig)": "kill(-pid, sig)。プロセスグループ宛"
-    "-to(p, next, why)": "Transition を 1 行積んで状態を書き換える"
+    "-sendSignal(p, sig)": "kill(-pid, sig)。プロセスグループ宛。失敗したら msg=signal_error"
+    "-to(lvl, p, next, attrs...)": "状態を書き換え、msg=transition を 1 行書く"
     "-isAllTerminal()": bool
   }
 
@@ -210,7 +209,7 @@ controller: "internal/controller" {
     shape: class
 
     "newProgramGroup(p, name)": "(*ProgramGroup, error) — 出力ファイルを program につき 1 回 open"
-    "describe(ps)": "string — \"exit N\" | \"signal X\""
+    "death(ps, err)": "slog.Attr — exitcode | signal | err のどれか 1 つ"
     "isExpected(ps, codes)": "bool — シグナル死は常に想定外"
   }
 }
@@ -226,18 +225,6 @@ controller: "internal/controller" {
     +Gen: uint64
     "+Pid / Uptime / Retries / LastExit": "未実装（名前は未決）"
     "※ 生の状態ではなくコピー。共有すると -race に出る。作る側（snapshot）は未実装"
-  }
-
-  Transition: "Transition — 状態遷移 1 回分" {
-    shape: class
-
-    +At: "time.Duration  // 起動からの経過"
-    +ID: string
-    +From: State
-    +To: State
-    +Why: string
-    "+String()": "string — ログ 1 行の形式"
-    "※ イベントログの行とテストの検証材料が同じもの"
   }
 }
 
@@ -282,10 +269,10 @@ controller: "internal/controller" {
     "※ 片道ではなく要求/応答"
   }
 
-  evShutdown: {
+  evSignal: {
     shape: class
-    -sig: os.Signal
-    "発生源: Run() が張るシグナル変換 goroutine（SIGINT / SIGTERM）。シェルからは未実装"
+    -sig: syscall.Signal
+    "発生源: Run() が張るシグナル変換 goroutine（SIGINT / SIGTERM / SIGHUP）。shutdown か無視かはループが決める"
   }
 }
 
@@ -295,8 +282,9 @@ cmd: "cmd/taskmasterd — 実行ファイル" {
     shape: class
 
     "-cfgPath: *string  // -c（既定 taskmasterd.yaml）"
+    "-logPath: *string  // -l（既定 taskmasterd.log。O_APPEND）"
     "-showVersion: *bool  // -V"
-    "-run()": "error — config.Load → controller.New → Run"
+    "-run()": "error — config.Load → controller.New → ログを開く → startup → Run → exit"
   }
 }
 
@@ -342,6 +330,12 @@ cmd: "cmd/taskmasterd — 実行ファイル" {
     class: stdlib
     "+Pid: int  // kill(-pid) の宛先"
   }
+
+  Logger: "slog.Logger" {
+    shape: class
+    class: stdlib
+    "+LogAttrs(ctx, lvl, msg, attrs...)": "1 行 = 1 回の Write（TextHandler）"
+  }
 }
 
 # ---------------------------------------------------------------- 関係
@@ -385,7 +379,7 @@ controller.ProgramGroup -> 標準ライブラリ.File: "stdout / stderr（現状
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
-controller.Controller -> 記録.Transition: "log — to() が 1 行積む" {
+cmd.main -> 標準ライブラリ.Logger: "-l のファイルに TextHandler で作る。startup / exit は main が書く" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
@@ -397,11 +391,13 @@ controller.Controller -> process.Process: "byID（イベントの id から引�
 controller.Controller -> イベント: "events chan event で受ける（状態を書き換えるのはこのループだけ）" {
   style.stroke-dash: 3
 }
+controller.Controller -> 標準ライブラリ.Logger: "logger（main から借りる。遷移とループ内の出来事を書く）" {
+  style.stroke-dash: 3
+}
 process.Process -> イベント.evExited: "start() が張った watcher が wait() の結果を載せて送る" {
   style.stroke-dash: 3
 }
 イベント.evExited -> 標準ライブラリ.ProcessState: ps
-記録.Transition -> process.State: "From / To"
 記録.Status -> process.State: State
 
 # --- 未実装（破線・グレー）= 設計だけ決まっている

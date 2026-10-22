@@ -6,6 +6,7 @@ taskmasterd が「何が起きたか」を 1 行ずつ追記するファイル�
 - **場所**: `taskmasterd.log`（カレントディレクトリ）。`-l <path>` で変えられる。追記なので前回の起動の行も残る
 - **標準出力には出ない**。端末で見たいなら別端末で `tail -f`
 - **起動前のエラー**（設定エラー、ログファイルが開けない など）はこのファイルではなく stderr に出る。ログファイルが開けなければ子を 1 つも起動せずに終了する
+- **実装**: コード `0afb70c` で、このページの `msg` と属性のとおりに出る（[`controller.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go)、`startup` / `exit` は [`taskmasterd.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/cmd/taskmasterd/taskmasterd.go#L79-L85)）
 
 ## レベル: どの行を見ればいいか
 
@@ -215,10 +216,10 @@ grep to=BACKOFF run.log                                          # 起動失敗�
 
 ### 書き手は 1 本
 
-ログに書くのは `Run()` のループと、その前（`startup`）と後（ファイルを閉じる）の `main` だけ。
+ログに書くのは `Run()` のループと、その前（`startup`）と後（`exit`。そのあとファイルを閉じる）の `main` だけ。
 
-- シグナルを受け取る goroutine は**書かない**。`SIGINT` / `SIGTERM` を `evShutdown` に変換して送るのと同じように、
-  `SIGHUP` もイベントにしてループで `msg=signal` を書く。reload が入ったときの受け口もここになる
+- シグナルを受け取る goroutine は**書かない**。`SIGINT` / `SIGTERM` / `SIGHUP` をすべて `evSignal{syscall.Signal}` に変換して送るだけで、
+  `action` / `reason` を決めて `msg=signal` を書くのはループ。reload が入ったときの受け口もここになる
 - `Run()` を抜けたら `main` がファイルを閉じる。抜けたあとに書く goroutine が居ないことが前提なので、ループの外から書く経路を作らない
 - slog のハンドラは 1 行を 1 回の `Write` で書き、内部で mutex を持つ。仮に 2 本の goroutine から書いても行は混ざらない。
   守りたいのは「閉じたファイルに書かない」ことであって、行の原子性ではない

@@ -13,12 +13,12 @@ flowchart LR
     T1["time.AfterFunc<br/>starttime"] -->|evStartTimeElapsed| CH
     T2["time.AfterFunc<br/>backoff"] -->|evBackoffElapsed| CH
     T3["time.AfterFunc<br/>stoptime"] -->|evStopTimeout| CH
-    S["シグナル変換 goroutine<br/>SIGINT / SIGTERM"] -->|evShutdown| CH
+    S["シグナル変換 goroutine<br/>SIGINT / SIGTERM / SIGHUP"] -->|evSignal| CH
     CH --> L["Run() のループ<br/>状態を書き換える唯一の場所"]
-    L -->|"to()"| P["Process の state<br/>Transition を 1 行積む"]
+    L -->|"to()"| P["Process の state<br/>msg=transition を 1 行書く"]
 ```
 
-イベントは 5 種。値を運ぶだけで振る舞いを持たない（[`event.go`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/internal/controller/event.go)）。
+イベントは 5 種。値を運ぶだけで振る舞いを持たない（[`event.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/event.go)）。
 
 | イベント | 誰が送るか | 中身 |
 |---|---|---|
@@ -26,7 +26,7 @@ flowchart LR
 | `evStartTimeElapsed` | `start()` が張るタイマー | `id` / `gen` |
 | `evBackoffElapsed` | `startFailed()` が張るタイマー | `id` / `gen` |
 | `evStopTimeout` | `stop()` が張るタイマー | `id` / `gen` |
-| `evShutdown` | `Run()` が張るシグナル変換 goroutine | 受けたシグナル |
+| `evSignal` | `Run()` が張るシグナル変換 goroutine | 受けたシグナル（`syscall.Signal`）。shutdown か無視かはループが決める |
 
 ループは `id`（`name:index`）から `Process` を引く表 `byID` を持つ。`Process` は自分の親（`ProgramGroup`）を知らない。
 
@@ -57,20 +57,21 @@ case evStartTimeElapsed:
 ## 死の回収は `cmd.Wait()` に一本化
 
 プロセスごとに watcher goroutine を 1 本立て、`Start()` が返す `wait` 関数を 1 回だけ呼んで `evExited` を送る
-（[`start`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/internal/controller/controller.go#L178-L201)）。
+（[`start`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L210-L239)）。
 「起動失敗か、期待どおりの終了か、こちらが止めたのか」の判断は watcher ではせず、ループに任せる。
 
 - `SIGCHLD` ハンドラは書かない。Go ランタイムが子プロセスを管理していて、`signal.Notify(SIGCHLD)` はそれと干渉する。`cmd.Wait()` が `wait4` するのでゾンビも残らない
 - 定期的な tick（生存確認の巡回）も持たない。`cmd.Wait()` は死を取りこぼさないので、tick は保険以上の役割が無い
 - `/proc` の存在で生死を判定しない。ゾンビは `/proc` に居る
-- `exec.Cmd` は `wait` 関数の中にだけ居て、`Process` は `*os.Process` しか持たない（[`Start`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/internal/process/process.go#L58-L72)）。`cmd.Wait()` が書き込む `cmd.ProcessState` をループ側から読めないようにするため（読めると `-race` に出る）
+- `exec.Cmd` は `wait` 関数の中にだけ居て、`Process` は `*os.Process` しか持たない（[`Start`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/process/process.go#L61-L72)）。`cmd.Wait()` が書き込む `cmd.ProcessState` をループ側から読めないようにするため（読めると `-race` に出る）
 - 0 以外の終了コードやシグナル死は `*exec.ExitError` として返るが、それは「異常」ではないので剥がし、`evExited.err` には wait 自体の失敗だけを残す
 
 ## 遷移は 1 か所で
 
-状態を変える口は [`to(p, next, why)`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/internal/controller/controller.go#L171-L176) の 1 か所。
-ここで `Transition`（`name:index`・`from → to`・理由）を 1 行積み、`-l` のファイルに `msg=transition` の行として書く。状態機械のデバッグとイベントログが同じもの
-（[イベントログ](Event-Log)）。
+状態を変える口は [`to(lvl, p, next, attrs...)`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L194-L208) の 1 か所。
+ここで `id` `from` `to` `gen`（と `pid`）に遷移ごとの属性を足し、`-l` のファイルに `msg=transition` の行として書く。状態機械のデバッグとイベントログが同じもの
+（[イベントログ](Event-Log)）。遷移でない行（`spawn` `kill` `signal` `signal_error`）もループの中で書き、`startup` / `exit` は `Run()` の前後に `main` が書く。
+ループの外の goroutine はログを書かない。
 
 `Process.SetState` / `NextGen` / `NextRetries` は公開メソッドだが、呼んでよいのは `Controller` の決まった関数だけ。
 いまはコメントで守っているだけで、型で強制する仕組みは無い。

@@ -3,16 +3,17 @@
 ディフェンスで試される「手動 kill」「起動失敗」「大量出力」を手で再現するための道具。公開 repo の 2 ファイルで完結する。
 手で動かして[イベントログ](Event-Log)を読む。
 
-- [`scripts/test.sh`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/scripts/test.sh) — 被験プロセス。環境変数でふるまいを切り替える 1 本のスクリプト
-- [`configs/taskmasterd.yaml`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/configs/taskmasterd.yaml) — 機能 1 つ = program 1 つで並べた設定（11 program）
+- [`scripts/test.sh`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/scripts/test.sh) — 被験プロセス。環境変数でふるまいを切り替える 1 本のスクリプト
+- [`configs/taskmasterd.yaml`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/configs/taskmasterd.yaml) — 機能 1 つ = program 1 つで並べた設定（11 program）
 
 ## 動かし方
 
 ```sh
 make build
-TM_ROOT=$PWD ./_output/bin/taskmasterd -c configs/taskmasterd.yaml
+TM_ROOT=$PWD ./_output/bin/taskmasterd -c configs/taskmasterd.yaml   # イベントログは ./taskmasterd.log（-l で変えられる）
 # 別の端末で
-tail -f /tmp/tm-healthy.stdout
+tail -f taskmasterd.log                  # 何が起きたか（イベントログ）
+tail -f /tmp/tm-healthy.stdout           # 子の出力
 pstree -pc $(pgrep -x taskmasterd)       # 子と孫を見る
 kill -TERM $(pgrep -x taskmasterd)       # 止める（taskmasterd の端末で Ctrl-C でもよい）
 ```
@@ -56,15 +57,15 @@ kill -TERM $(pgrep -x taskmasterd)       # 止める（taskmasterd の端末で 
 
 | program | `test.sh` の設定 | 確認したいこと | 現コードでの見え方 |
 |---|---|---|---|
-| `healthy` | `numprocs: 2`、生き続ける | 基本の起動と停止 | 3 秒で `RUNNING`。shutdown で `TERM` を受けて `STOPPED  expected stop (exit 143)` |
+| `healthy` | `numprocs: 2`、生き続ける | 基本の起動と停止 | 3 秒で `RUNNING`。shutdown で `TERM` を受けて `to=STOPPED exitcode=143` |
 | `manual` | `autostart: false` | シェルから手で `start` する | `STOPPED` のまま（シェルは未実装） |
 | `workers` | `numprocs: 4`、`umask: 077` | 多重起動と umask | 4 本が `RUNNING`。umask は未適用（起動ログの `umask=` が親のまま） |
-| `oneshot` | 8 tick で 0 終了、`autorestart: never` | 期待どおりの終了は上げ直さない | `EXITED  exit 0 (expected=true)` で止まる |
+| `oneshot` | 8 tick で 0 終了、`autorestart: never` | 期待どおりの終了は上げ直さない | `to=EXITED exitcode=0 expected=true` で止まる |
 | `crashloop` | 3 tick 目（約 4 秒）に 42 で落ちる、`autorestart: unexpected` | 稼働後のクラッシュは無限に再起動 | `starttime: 3` を超えているので起動失敗にならず、`EXITED → STARTING` を繰り返す |
-| `reaper` | 6 tick で 0 終了、`autorestart: always` | 正常終了でも上げ直す（`oneshot` との対比） | `EXITED  exit 0 (expected=true)` のあと `STARTING` を繰り返す |
+| `reaper` | 6 tick で 0 終了、`autorestart: always` | 正常終了でも上げ直す（`oneshot` との対比） | `to=EXITED exitcode=0 expected=true` のあと `to=STARTING` を繰り返す |
 | `earlyexit` | 1 tick で 1 終了、`starttime: 5`、`startretries: 2` | 起動失敗の再試行と `FATAL` | `BACKOFF` を 3 回通って 1.5 秒ほどで `FATAL` |
-| `slowstop` | `stopsignal: USR1`、後始末 8 秒 | 猶予内に自力で終わる停止 | `STOPPING` → 8 秒後に `STOPPED  expected stop (exit 138)` |
-| `stubborn` | 停止シグナルを無視、`stoptime: 5` | `stoptime` 超過の `SIGKILL` | `STOPPING` → 5 秒後に `STOPPED  expected stop (signal killed)` |
+| `slowstop` | `stopsignal: USR1`、後始末 8 秒 | 猶予内に自力で終わる停止 | `to=STOPPING stopsignal=10` → 8 秒後に `to=STOPPED exitcode=138` |
+| `stubborn` | 停止シグナルを無視、`stoptime: 5` | `stoptime` 超過の `SIGKILL` | `to=STOPPING` → 5 秒後に `msg=kill`（WARN）と `to=STOPPED signal=9` |
 | `noisy` | 1 tick に 50 行 + 毎 tick stderr | 大量出力でファイルが詰まらないか | `/tmp/tm-noisy.stdout` が伸び続ける |
 | `silent` | `noisy` と同じ量、`stdout` / `stderr` が空 | 空は破棄 | ファイルは作られない（`/dev/null`） |
 
@@ -73,7 +74,7 @@ shutdown を掛けると全 program に同時に停止が入るので、taskmast
 
 ## 最小の例
 
-[`configs/minimal.yaml`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/configs/minimal.yaml) は `./logs/` に書く 5 program の設定で、
+[`configs/minimal.yaml`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/configs/minimal.yaml) は `./logs/` に書く 5 program の設定で、
 `TM_ROOT` が要らない。`sh -c` の 5 秒ループ（`hello` / `quiet`）、`echo` 1 回（`oneshot`）、即 `exit 3`（`fails`。起動失敗として 4 回試して `FATAL`）、
 `autostart: false`（`manual`）が 1 画面で見られる。全部終わっても taskmasterd は待ち続けるので、Ctrl-C で抜ける。
 
@@ -83,7 +84,7 @@ shutdown を掛けると全 program に同時に停止が入るので、taskmast
 
 ## 本家と並べて比べる
 
-[`configs/supervisord.conf`](https://github.com/GawinGowin/Taskmaster/blob/953ec73/configs/supervisord.conf) は同じ `test.sh` を
+[`configs/supervisord.conf`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/configs/supervisord.conf) は同じ `test.sh` を
 supervisor 4.3.0 で動かす設定（`mise` で `supervisord` が入る）。挙動の差は[本家との違い](Differences-From-Supervisord)。
 
 ```sh

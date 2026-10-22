@@ -30,7 +30,7 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 `config.Program` と index から `exec.Cmd` を組み立てる。`Process` は `name:index` の**枠**で、
 `Start()` のたびに `exec.Cmd` を作り直す。`Process` が持つのは `*os.Process` だけで、`exec.Cmd` は `Start()` が返す `wait` 関数に
 閉じ込める（watcher が 1 回だけ呼ぶ。`cmd.ProcessState` をループ側から読ませないため）。何代目の起動かを `gen` で数え、
-進めるのは `start()` と、BACKOFF を取り消す `stop()` だけ。起動失敗の連続回数は `retries` で数える。
+進めるのは `start()` だけ（BACKOFF を取り消す `stop()` も進めない。残った backoff のタイマーは状態が `BACKOFF` でないので捨てられる）。起動失敗の連続回数は `retries` で数える。
 
 - `prog` は**値のコピー**。設定を再読み込みしても、走行中のプロセスは起動時の設定を見続ける
 - `SysProcAttr{Setpgid: true}` で子を新しいプロセスグループのリーダーにする（後からグループ単位で止めるため）
@@ -40,11 +40,12 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 
 ### `cmd/taskmasterd` — 実行ファイル
 
-`-c` で設定ファイルのパスを受け取り、`config.Load` で読み、`controller.New` で組み立てて `Run()` を回す。
+`-c` で設定ファイルのパスを受け取り、`config.Load` で読み、`controller.New` で組み立てる。`-l` のイベントログを `O_APPEND` で開いて
+`slog.Logger`（TextHandler）を作り、`startup` の行を書いてから `Run(logger)` を回し、抜けたら `exit` の行を書く。
 
 ### `internal/controller`
 
-3 層のいちばん上と真ん中。イベント型もここに属する。状態機械の語彙（`State` / `Transition` / `Status`）は
+3 層のいちばん上と真ん中。イベント型もここに属する。状態機械の語彙（`State` / `Status`）は
 `internal/process` にあり、`controller` はそれを使う側。
 `internal/process` は下の層なので、依存は **controller → process** の一方向だけになる（逆流させない）。
 
@@ -80,7 +81,7 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 |---|---|
 | watcher goroutine（1 プロセスに 1 本、`Start()` が返す `wait()` を 1 回呼ぶだけ） | `evExited` |
 | `time.AfterFunc`（ランタイムが専用の goroutine で呼ぶ） | `evStartTimeElapsed` / `evStopTimeout` / `evBackoffElapsed` |
-| シグナル変換 goroutine（`Run()` が張る） | `evShutdown` / reload |
+| シグナル変換 goroutine（`Run()` が張る） | `evSignal`（INT / TERM / HUP。reload の受け口もここ） |
 | シェル（readline の goroutine） | コマンド / `evStatusQuery` |
 
 watcher と starttime のタイマーは `start()`、バックオフのタイマーは `startFailed()`、stoptime のタイマーは `stop()` の中で**作られる**
@@ -92,13 +93,12 @@ watcher と starttime のタイマーは `start()`、バックオフのタイマ
 - `Status` は `status` 表示用のスナップショット。`kubectl get pods` の 1 行ぶんに近い。
   **生の状態ではなくコピー**を返信 channel で渡す（共有すると `-race` に出る）。
   型はあるが、作る側（`snapshot()`）と返信 channel は未実装
-- `Transition` は `to()` が 1 行積む状態遷移の記録。**イベントログの行とテストの検証材料が同じもの**。
-  書き出し先は `-l` のファイル（[イベントログ](Event-Log)）
+- 状態遷移の記録は型を持たない。`to()` が `Controller` の `*slog.Logger` に属性を渡して `msg=transition` を 1 行書く。
+  **イベントログの行とテストの検証材料が同じもの**。書き出し先は `-l` のファイル（[イベントログ](Event-Log)）
 
 ## この図に無いもの
 
-制御シェル（readline とコマンド）、設定の動的リロードの差分計算、イベントログの書き出し、
-umask の踏み台。名前が決まっていないので置いていないものもある（reload とシェルコマンドのイベント）。
+制御シェル（readline とコマンド）、設定の動的リロードの差分計算、umask の踏み台。名前が決まっていないので置いていないものもある（reload とシェルコマンドのイベント）。
 `Status` の pid / uptime / 再起動回数 / 直近終了コードは名前未決のまま図に載せている。
 
 ## 図の再生成
