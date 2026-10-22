@@ -3,108 +3,83 @@
 taskmasterd が「何が起きたか」を 1 行ずつ追記するファイルの仕様。課題文 V の「イベントをローカルファイルに記録するロギングシステム」に当たる。
 何が遷移なのかは[プロセスのライフサイクル](Process-Lifecycle)、書き手を 1 本に絞る理由は[並行モデル](Concurrency-Model)。
 
-## 決めたこと
+- **場所**: `taskmasterd.log`（カレントディレクトリ）。`-l <path>` で変えられる。追記なので前回の起動の行も残る
+- **標準出力には出ない**。端末で見たいなら別端末で `tail -f`
+- **起動前のエラー**（設定エラー、ログファイルが開けない など）はこのファイルではなく stderr に出る。ログファイルが開けなければ子を 1 つも起動せずに終了する
 
-| 論点 | 結論 | 理由 |
+## レベル: どの行を見ればいいか
+
+> [!IMPORTANT]
+> **WARN 以上を拾えば「何かがうまくいっていない行」が全部揃う。** `grep -E 'level=(WARN|ERROR)'`
+
+| level | 行 | 何が起きたか |
 |---|---|---|
-| 出力先 | コマンドラインフラグ `-l <path>`。既定は `taskmasterd.log`（カレントディレクトリ） | 課題の設定 13 項目に無い。設定ファイルにデーモン自身の設定を混ぜない。本家の既定も `$CWD/supervisord.log` |
-| 開き方 | `O_WRONLY \| O_CREATE \| O_APPEND`、`0644`。**開けなければ子を 1 つも起動せずに終了する**（設定エラーと同じ扱い） | 動き出してから書けなくなるより、起動前に落ちるほうが分かりやすい。追記なので 2 回目の起動で前回分が消えない |
-| 起動前のエラー | 設定エラー、`-l` や出力ファイルが開けない、など**子を起動する前の失敗は stderr にだけ出す**。イベントログには書かない | ログファイルがまだ開けていないかもしれない。CLI の `error:` 表示と二重には持たない |
-| 形式 | `log/slog` の **TextHandler**。**自由文の属性は持たない。** `msg` は固定の語彙、データは全部 `key=value`、文字列のまま残るのは OS のエラー文（`err`）だけ | `tail -f` で読め、`grep` と機械読みが同じ形で効く。JSON が要るときはハンドラを 1 行差し替えるだけでキーは変わらない（値の見た目は変わる。[後述](#json-にしたとき)） |
-| キーの名前 | 設定ファイルに同じ概念があるものは**設定のキー名をそのまま使う**（`exitcode` `startretries` `starttime` `stopsignal` `stoptime`） | 設定を書いた人がログを説明なしで読める |
-| シグナルの表記 | **番号**（`signal=9` `stopsignal=15`） | 設定の `stopsignal` が番号でも書けるのと同じ語彙で、`kill -9` とも揃う。名前表を持たずに済み、死因がどのシグナルでも出せる。名前が要れば `kill -l 9` |
-| 時刻 | ローカルタイムゾーン、ミリ秒（slog の既定） | 後からファイルを読んだとき何日の何時か分かる。起動からの経過秒は捨てる（`startup` の行から引ける） |
-| 書き込み口 | 遷移は `to()` の 1 か所。遷移でない出来事は別の口。**どちらも書くのは `Run()` のループと、その前後の `main` だけ** | 状態を変える場所とログを書く場所が一致すれば書き漏れが無い。`Run()` を抜けたあとに書く経路を残さない（[後述](#書き手は-1-本)） |
-| 標準出力 | **出さない。ファイルだけ** | 標準出力は制御シェルのもの。端末で見たいなら別端末で `tail -f` するか、`-l /dev/stderr` |
-| pid | 起動直後に `spawn` 行で出し、プロセスが存在する状態から出る遷移行にも付ける | `numprocs > 1` の出力ファイルは全員で共有するので、混ざった行の pid から `name:index` を引くのはこのログの仕事。pid は OS に再利用されるので生存区間（起点と終点）が要る |
-| ローテーション・レベル切り替え | やらない | 必須要件に無い |
+| **ERROR** | `msg=transition` `to=FATAL` | 起動を諦めた。シェルで `start` するまで二度と動かない |
+| **ERROR** | `msg=signal_error`（`err` が `no such process` 以外） | 停止シグナルか `SIGKILL` を送れなかった |
+| **WARN** | `msg=transition` `to=BACKOFF` | 起動に失敗した。`delay` があれば再試行、無ければ直後に `→ FATAL` |
+| **WARN** | `msg=transition` `to=EXITED` `expected=false` | 動いていたプロセスが予期せず死んだ |
+| **WARN** | `msg=kill` | `stoptime` を過ぎても止まらないので `SIGKILL` を送った |
+| INFO | 上記以外すべて | 正常な流れ |
 
 ## 行の形
-
-slog の TextHandler の既定そのまま。`time` `level` `msg` の順で始まり、そのあとに `msg` ごとに決まった属性が決まった順で並ぶ。
 
 ```
 time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from=RUNNING to=EXITED gen=1 pid=48213 exitcode=42 expected=false
 ```
 
-- **1 行 = 1 イベント = 1 回の `write(2)`。** `O_APPEND` と合わせて、同じファイルに 2 つの taskmasterd が書いても行は壊れない（順序は混ざる）
-- `msg` は 8 語（下の表）。空白を含まないので引用符が付かず、`grep msg=kill` がそのまま効く
-- 値は型どおりに出る。数は裸、bool は `true` / `false`、`time.Duration` は `500ms` / `1.5s`、空白を含む文字列だけ `"..."` で囲まれる
-- 無い属性は出さない（`pid=0` や `err=""` は書かない）
-- シグナルは番号で出す（`signal=9` `stopsignal=15`）。`syscall.Signal` のまま渡さず `int` にする（そのまま渡すと Go の `Signal.String()` の `terminated` / `killed` になる）
-- 識別子は `name:index`。`numprocs: 1` でも `healthy:0`
+`time` `level` `msg` で始まり、そのあとに `msg` ごとに決まった属性が決まった順で並ぶ（`log/slog` の TextHandler）。
 
-> [!NOTE]
-> 従来の標準出力向けの桁揃え表示 `  6.03s  crashloop:0  RUNNING  → EXITED    exit 42 (expected=false)` は、ファイルには入らない。
-> 桁揃えは端末で読むための見た目で、制御シェルの `tail` 相当のコマンドが同じ属性から作り直せる。
+- `msg` は固定の 8 語（[下の表](#msg-の語彙)）。自由文は無い
+- `id` は `name:index`。`numprocs: 1` でも `healthy:0`
+- シグナルは番号（`signal=9` `stopsignal=15`）。名前が要れば `kill -l 9`
+- 無い属性は出さない（`pid=0` や `err=""` は書かない）
+- 時刻はローカルタイムゾーン、ミリ秒
 
 ## `msg` の語彙
 
-| `msg` | level | 属性 | いつ |
+| `msg` | level | いつ | 属性 |
 |---|---|---|---|
-| `startup` | INFO | `self` `version` `config` | 設定を読み終え、子を起動する前。追記ファイルの中で「今回の起動」の区切りになり、数えるときはここで区切る |
-| `transition` | INFO / WARN / ERROR（下記） | `id` `from` `to` `gen` `pid` ＋ `to` ごとの属性 | 状態が変わった |
-| `spawn` | INFO | `id` `gen` `pid` | `Start()` が成功した直後。`to=STARTING` の次の行。pid ↔ `name:index` の対応の起点 |
-| `kill` | WARN | `id` `gen` `pid` `signal=9` `stoptime` | `stoptime` を過ぎてもまだ `STOPPING`。続けて `STOPPING → STOPPED` の `signal=9` が来る |
-| `signal` | INFO | `signal` `action` `reason` | taskmasterd 自身がシグナルを受けた。`action=shutdown`（初回の `SIGINT` / `SIGTERM`。`signal=2` / `signal=15`）、`action=ignore reason=already_shutting_down`（2 回目以降）、`action=ignore reason=not_implemented`（`SIGHUP`） |
-| `signal_error` | INFO / ERROR | `id` `gen` `pid` `signal` `err` | 停止シグナルか `SIGKILL` を送れなかった。相手がもう居ない（`err="no such process"`）なら INFO、それ以外は ERROR |
-| `exit` | INFO | `self` | `Run()` を抜けた。全 program が終端状態になっている |
-| `reload` | INFO | （未定） | **予約。** SIGHUP / `reload` が入ったら使う。課題文が明示しているイベント。`signal` の `action=reload` と対になる |
+| `startup` | INFO | 設定を読み終え、子を起動する前。**今回の起動の区切り** | `self` `version` `config` |
+| `transition` | [遷移ごと](#状態遷移) | 状態が変わった | `id` `from` `to` `gen` `pid` ＋ 遷移ごとの属性 |
+| `spawn` | INFO | `Start()` が成功した直後（`to=STARTING` の次の行）。pid ↔ `name:index` の対応の起点 | `id` `gen` `pid` |
+| `kill` | **WARN** | `stoptime` を過ぎてもまだ `STOPPING`。続けて `STOPPING → STOPPED` の `signal=9` が来る | `id` `gen` `pid` `signal=9` `stoptime` |
+| `signal` | INFO | taskmasterd 自身がシグナルを受けた（[下記](#signal-の-action)） | `signal` `action` `reason` |
+| `signal_error` | INFO / **ERROR** | 停止シグナルか `SIGKILL` を送れなかった。相手がもう居ない（`err="no such process"`）なら INFO、それ以外は ERROR | `id` `gen` `pid` `signal` `err` |
+| `exit` | INFO | `Run()` を抜けた。全 program が終端状態 | `self` |
+| `reload` | INFO | **予約。** SIGHUP / `reload` が入ったら使う | （未定） |
 
-## `transition` の属性
+### signal の action
 
-属性は `id` `from` `to` `gen` `pid` の順で固定し、そのあとに `to` ごとの属性が続く。
-
-| 属性 | 付く条件 |
-|---|---|
-| `id` `from` `to` `gen` | 常に。`gen` は起動の代で、`Start()` のたびに 1 増える。それ以外では進まない |
-| `pid` | `from` が `STARTING` / `RUNNING` / `STOPPING` のどれか、**かつ** `Process.Pid()` が 0 でないとき。状態の条件が前の代の古い pid をはじき（子が死んだあとも `Pid()` は前の代の値を返す）、`!= 0` の条件が exec の失敗をはじく（`STARTING → BACKOFF` で pid が無い） |
-
-`to` ごとの属性。「死に方」は `exitcode`（自分で exit した）/ `signal`（シグナルで死んだ）/ `err`（exec か `wait` 自体が失敗した）の**どれか 1 つ**。
-
-| 遷移 | `to` ごとの属性 | 例 |
+| 受けたシグナル | `action` | `reason` |
 |---|---|---|
-| `STOPPED` / `EXITED` / `BACKOFF` / `FATAL` → `STARTING` | なし（何による起動かは `from` で分かる。`FATAL` からはシェルの `start` が入ってから） | `from=EXITED to=STARTING gen=2` |
-| `STARTING → RUNNING` | `starttime` | `starttime=3` |
-| `STARTING → BACKOFF` | 死に方、`retries` `startretries`、再試行するなら `delay`（上限を超えた回は付かず、同じ時刻に `→ FATAL` の行が続く） | `exitcode=1 retries=1 startretries=2 delay=500ms`、`err="fork/exec /x: no such file or directory" retries=1 startretries=3 delay=500ms` |
-| `BACKOFF → FATAL` | `retries` `startretries`（**単独では出ない**。直前に `delay` の無い `STARTING → BACKOFF` が同じ時刻に出て、死に方と `pid` はそちらに載る） | `retries=3 startretries=2` |
-| `BACKOFF → STOPPED` | `by` | `by=shutdown` |
-| `RUNNING → EXITED` | 死に方、`expected` | `exitcode=42 expected=false`、`signal=9 expected=false`、`exitcode=0 expected=true` |
-| `STARTING` / `RUNNING` → `STOPPING` | `stopsignal` `stoptime` `by` | `stopsignal=15 stoptime=10 by=shutdown` |
-| `STOPPING → STOPPED` | 死に方 | `exitcode=143`、`signal=9` |
+| 初回の `SIGINT` / `SIGTERM`（`signal=2` / `signal=15`） | `shutdown` | — |
+| 2 回目以降の `SIGINT` / `SIGTERM` | `ignore` | `already_shutting_down` |
+| `SIGHUP` | `ignore` | `not_implemented` |
 
-level は `to=FATAL` が ERROR、`to=BACKOFF`（起動失敗）と `to=EXITED` で `expected=false`（予期しない死）が WARN、ほかは INFO。
-WARN 以上を拾えば「何かがうまくいっていない行」が全部揃う。
+## 状態遷移
 
-**再起動に専用の行は無い。** `EXITED → STARTING`（`autorestart` による）と `BACKOFF → STARTING`（起動失敗の再試行）が再起動で、
-`startup` の行で区切った今回の起動の中で、`id` ごとの `to=STARTING` の行数から 1 を引けば再起動回数になる（その `id` の最新の `gen` − 1 と一致する）。
-`gen` は taskmasterd を起動するたびに 1 から数え直すので、追記ファイル全体では数えない。
+`msg=transition` の行。どの遷移の行も `id` `from` `to` `gen` `pid` で始まり、そのあとに下の表の属性が続く。
+`pid` は子プロセスが存在していた状態（`STARTING` / `RUNNING` / `STOPPING`）から出るときだけ付く。
+
+「死に方」は次の**どれか 1 つ**: `exitcode`（自分で exit した）/ `signal`（シグナルで死んだ）/ `err`（exec か `wait` 自体が失敗した）。
+
+| 遷移 | level | 追加の属性 | 例 |
+|---|---|---|---|
+| `STOPPED` / `EXITED` / `BACKOFF` / `FATAL` → `STARTING` | INFO | なし | `from=EXITED to=STARTING gen=2` |
+| `STARTING → RUNNING` | INFO | `starttime` | `starttime=3` |
+| `STARTING → BACKOFF` | **WARN** | 死に方、`retries` `startretries`、再試行するなら `delay` | `exitcode=1 retries=1 startretries=2 delay=500ms` |
+| `BACKOFF → FATAL` | **ERROR** | `retries` `startretries` | `retries=3 startretries=2` |
+| `RUNNING → EXITED`（予期した終了） | INFO | 死に方、`expected=true` | `exitcode=0 expected=true` |
+| `RUNNING → EXITED`（予期しない死） | **WARN** | 死に方、`expected=false` | `exitcode=42 expected=false`、`signal=9 expected=false` |
+| `STARTING` / `RUNNING` → `STOPPING` | INFO | `stopsignal` `stoptime` `by` | `stopsignal=15 stoptime=10 by=shutdown` |
+| `STOPPING → STOPPED` | INFO | 死に方 | `exitcode=143`、`signal=9` |
+| `BACKOFF → STOPPED` | INFO | `by` | `by=shutdown` |
 
 > [!NOTE]
-> `spawn` を `→ STARTING` の行に畳まないのは、`to(STARTING)` が `Start()` の**前**に呼ばれるから。
-> exec の失敗を「`STARTING` に入ったあとの起動失敗」として `BACKOFF` に流す経路（[ライフサイクル](Process-Lifecycle#起動失敗と-backoff)）を
-> 変えずに pid を出すには、`Start()` の後に 1 行足すのが素直。
+> **`→ FATAL` は単独では出ない。** 必ず `delay` の無い `STARTING → BACKOFF`（WARN）と同じ時刻に 2 行セットで出る。
+> 死に方と `pid` は `BACKOFF` の行のほうに載る。
 
-## 属性の辞書
-
-| キー | 型 | 意味 | 出る行 |
-|---|---|---|---|
-| `id` | string | `name:index` | プロセスに関する行すべて |
-| `gen` | uint | 起動の代。`Start()` のたびに増える | 同上 |
-| `pid` | int | 子の pid | `spawn`、プロセスが存在する状態から出る `transition`、`kill`、`signal_error` |
-| `from` / `to` | string | 7 状態の名前（`STOPPED` `STARTING` `RUNNING` `BACKOFF` `STOPPING` `EXITED` `FATAL`） | `transition` |
-| `exitcode` | int | 自分で exit した終了コード | 死んだ `transition` |
-| `signal` | int | シグナル番号（`9` = `SIGKILL`、`15` = `SIGTERM`）。意味は `msg` で決まる: 死因（`transition`）、送ったもの（`kill` `signal_error`）、受けたもの（`signal`） | 左記 |
-| `err` | string | OS のエラー文。exec 失敗・`wait` 失敗・`kill(2)` 失敗 | `→ BACKOFF`、`→ EXITED`、`signal_error` |
-| `expected` | bool | 終了コードが `exitcodes` に載っていたか。シグナル死と `err` は常に `false` | `→ EXITED` |
-| `retries` / `startretries` | int | 連続した起動失敗の回数と、その上限（設定値） | `→ BACKOFF`、`→ FATAL` |
-| `delay` | duration | 次の起動までの待ち時間 | `→ BACKOFF`（再試行するときだけ） |
-| `starttime` | int | 起動成功と見なした稼働秒数（設定値） | `→ RUNNING` |
-| `stopsignal` / `stoptime` | int / int | 送った停止シグナルの番号と、`SIGKILL` までの猶予秒数（設定値） | `→ STOPPING`、`kill`（`stoptime` のみ） |
-| `by` | string | 誰が止めたか。いまは `shutdown` だけ。予約: `shell`（制御シェルの `stop`）、`reload`（設定から消えた） | `→ STOPPING`、`BACKOFF → STOPPED` |
-| `action` / `reason` | string | 受けたシグナルへの対応と、無視した理由 | `signal` |
-| `self` | int | taskmasterd 自身の pid。子の `pid` と別のキーにするのは、追記ファイルの中で以前の taskmasterd の番号が後の子に再利用されても `grep pid=` に混ざらないようにするため | `startup`、`exit` |
-| `version` / `config` | string | taskmasterd のバージョンと設定ファイルのパス | `startup` |
+**再起動に専用の行は無い。** `EXITED → STARTING`（`autorestart`）と `BACKOFF → STARTING`（起動失敗の再試行）が再起動。数え方は[読み方](#読み方)。
 
 ## 例
 
@@ -145,34 +120,100 @@ time=2026-09-27T20:01:18.404+09:00 level=INFO msg=transition id=stubborn:0 from=
 time=2026-09-27T20:01:21.530+09:00 level=INFO msg=exit self=48200
 ```
 
-`earlyexit:0` は `startretries: 2` なので 3 回目の失敗（`retries=3`）は再試行せず `delay` が付かず、そのまま `FATAL`。shutdown を掛けても `FATAL` は終端なので行は増えない。
+WARN / ERROR の行だけ追うと、この起動で起きた問題は次の 3 つ:
+
+- `earlyexit:0` が 3 回起動に失敗し、`startretries: 2` を超えたので `FATAL`（3 回目は `delay` が無く、同じ時刻に `→ FATAL` が続く）
+- `crashloop:0` が `exitcode=42` で予期せず死んだ（直後に `autorestart` で再起動）
+- `stubborn:0` が shutdown の `SIGTERM` で止まらず、5 秒後に `SIGKILL` された
+
+shutdown を掛けても `FATAL` は終端なので `earlyexit:0` の行は増えない。
 
 ## 読み方
 
-ファイルは追記なので、前回までの起動の行も残っている。数えたり pid で引いたりする前に、最後の `startup` から後ろだけを切り出す。
+ファイルは追記なので、前回までの起動の行も残っている。数えたり pid で引いたりする前に、**最後の `startup` から後ろだけを切り出す**。
 
 ```sh
 tail -f taskmasterd.log                                          # 別端末で流し見る
 tac taskmasterd.log | sed '/msg=startup/q' | tac > run.log       # 今回の起動ぶんだけ切り出す
-grep -w id=healthy:0 run.log                                     # 1 プロセスの一生
-grep -w pid=48213 run.log                                        # 出力ファイルで見た pid がどの name:index か（pid は再利用されるので今回の中で引く）
-grep -c to=STARTING run.log                                      # 起動回数（再起動を含む）
 grep -E 'level=(WARN|ERROR)' run.log                             # 何かがうまくいっていない行だけ
+grep -w id=healthy:0 run.log                                     # 1 プロセスの一生
+grep -w pid=48213 run.log                                        # 出力ファイルで見た pid がどの name:index か
+grep -c to=STARTING run.log                                      # 起動回数（再起動を含む）
 grep expected=false run.log                                      # 予期しない死だけ
 grep to=BACKOFF run.log                                          # 起動失敗だけ
 ```
 
-`id` と `pid` は `-w` を付ける。付けないと `pid=4821` が `pid=48213` に、`id=w:1` が `id=w:10` に前方一致で当たる。
-`=` と `:` は単語を構成しない文字なので、`-w` で値の終わりが単語の境界になる。
+> [!WARNING]
+> `id` と `pid` には `-w` を付ける。付けないと `pid=4821` が `pid=48213` に、`id=w:1` が `id=w:10` に前方一致で当たる。
 
-## 子の出力ファイルとは別物
+**再起動回数**は、今回の起動の中で `id` ごとの `to=STARTING` の行数 − 1（その `id` の最新の `gen` − 1 と一致する）。
+`gen` は taskmasterd を起動するたびに 1 から数え直すので、追記ファイル全体では数えない。
+
+### 子の出力ファイルとの対応
 
 `stdout:` / `stderr:` で指定するファイルは**子が書く**もので、taskmasterd は 1 バイトも書かない。逆にイベントログに子の出力は入らない。
 2 つのファイルをつなぐ鍵は pid。`scripts/test.sh` は `[healthy:12345]` のように自分の pid を名乗るので、
 その pid を `grep -w pid=12345` で引けば `msg=spawn id=healthy:1 gen=1 pid=12345` に当たり、どの `name:index` の何代目かが分かる。
 名乗らないプログラム（nginx など）の行は、この方法では引けない。
 
-## 書き手は 1 本
+## 属性の辞書
+
+| キー | 型 | 意味 | 出る行 |
+|---|---|---|---|
+| `id` | string | `name:index` | プロセスに関する行すべて |
+| `gen` | uint | 起動の代。`Start()` のたびに 1 増え、それ以外では進まない | 同上 |
+| `pid` | int | 子の pid | `spawn`、プロセスが存在する状態から出る `transition`、`kill`、`signal_error` |
+| `from` / `to` | string | 7 状態の名前（`STOPPED` `STARTING` `RUNNING` `BACKOFF` `STOPPING` `EXITED` `FATAL`） | `transition` |
+| `exitcode` | int | 自分で exit した終了コード | 死んだ `transition` |
+| `signal` | int | シグナル番号（`9` = `SIGKILL`、`15` = `SIGTERM`）。意味は `msg` で決まる: 死因（`transition`）、送ったもの（`kill` `signal_error`）、受けたもの（`signal`） | 左記 |
+| `err` | string | OS のエラー文。exec 失敗・`wait` 失敗・`kill(2)` 失敗 | `→ BACKOFF`、`→ EXITED`、`signal_error` |
+| `expected` | bool | 終了コードが `exitcodes` に載っていたか。シグナル死と `err` は常に `false` | `→ EXITED` |
+| `retries` / `startretries` | int | 連続した起動失敗の回数と、その上限（設定値） | `→ BACKOFF`、`→ FATAL` |
+| `delay` | duration | 次の起動までの待ち時間 | `→ BACKOFF`（再試行するときだけ） |
+| `starttime` | int | 起動成功と見なした稼働秒数（設定値） | `→ RUNNING` |
+| `stopsignal` / `stoptime` | int / int | 送った停止シグナルの番号と、`SIGKILL` までの猶予秒数（設定値） | `→ STOPPING`、`kill`（`stoptime` のみ） |
+| `by` | string | 誰が止めたか。いまは `shutdown` だけ。予約: `shell`（制御シェルの `stop`）、`reload`（設定から消えた） | `→ STOPPING`、`BACKOFF → STOPPED` |
+| `action` / `reason` | string | 受けたシグナルへの対応と、無視した理由 | `signal` |
+| `self` | int | taskmasterd 自身の pid | `startup`、`exit` |
+| `version` / `config` | string | taskmasterd のバージョンと設定ファイルのパス | `startup` |
+
+---
+
+## 設計メモ
+
+ここから下は「なぜこうしたか」と実装上の約束。ログを読むだけなら要らない。
+
+### 決めたこと
+
+| 論点 | 結論 | 理由 |
+|---|---|---|
+| 出力先 | コマンドラインフラグ `-l <path>`。既定は `taskmasterd.log`（カレントディレクトリ） | 課題の設定 13 項目に無い。設定ファイルにデーモン自身の設定を混ぜない。本家の既定も `$CWD/supervisord.log` |
+| 開き方 | `O_WRONLY \| O_CREATE \| O_APPEND`、`0644`。開けなければ子を 1 つも起動せずに終了する（設定エラーと同じ扱い） | 動き出してから書けなくなるより、起動前に落ちるほうが分かりやすい。追記なので 2 回目の起動で前回分が消えない |
+| 起動前のエラー | stderr にだけ出す。イベントログには書かない | ログファイルがまだ開けていないかもしれない。CLI の `error:` 表示と二重には持たない |
+| 形式 | `log/slog` の TextHandler。`msg` は固定の語彙、データは全部 `key=value`、文字列のまま残るのは OS のエラー文（`err`）だけ | `tail -f` で読め、`grep` と機械読みが同じ形で効く。JSON が要るときはハンドラを 1 行差し替えるだけ（[後述](#json-にしたとき)） |
+| キーの名前 | 設定ファイルに同じ概念があるものは設定のキー名をそのまま使う（`exitcode` `startretries` `starttime` `stopsignal` `stoptime`） | 設定を書いた人がログを説明なしで読める |
+| シグナルの表記 | 番号 | 設定の `stopsignal` が番号でも書けるのと同じ語彙で、`kill -9` とも揃う。名前表を持たずに済み、死因がどのシグナルでも出せる |
+| 時刻 | ローカルタイムゾーン、ミリ秒（slog の既定） | 後からファイルを読んだとき何日の何時か分かる。起動からの経過秒は捨てる（`startup` の行から引ける） |
+| レベル | `→ FATAL` は ERROR、`→ BACKOFF` と `expected=false` の `→ EXITED` と `kill` は WARN | WARN 以上を拾うだけで「何かがうまくいっていない行」が全部揃うようにする |
+| 書き込み口 | 遷移は `to()` の 1 か所。遷移でない出来事は別の口。どちらも書くのは `Run()` のループと、その前後の `main` だけ | 状態を変える場所とログを書く場所が一致すれば書き漏れが無い（[後述](#書き手は-1-本)） |
+| 標準出力 | 出さない。ファイルだけ | 標準出力は制御シェルのもの。端末で見たいなら別端末で `tail -f` するか、`-l /dev/stderr` |
+| pid | `spawn` 行で出し、プロセスが存在する状態から出る遷移行にも付ける | `numprocs > 1` の出力ファイルは全員で共有するので、混ざった行の pid から `name:index` を引くのはこのログの仕事。pid は OS に再利用されるので生存区間（起点と終点）が要る |
+| `self` | 自分の pid は `pid` ではなく `self` | 追記ファイルの中で以前の taskmasterd の番号が後の子に再利用されても `grep pid=` に混ざらない |
+| ローテーション・レベル切り替え | やらない | 必須要件に無い |
+
+### 実装上の約束
+
+- **1 行 = 1 イベント = 1 回の `write(2)`。** `O_APPEND` と合わせて、同じファイルに 2 つの taskmasterd が書いても行は壊れない（順序は混ざる）
+- `msg` は空白を含まないので引用符が付かず、`grep msg=kill` がそのまま効く。値は型どおりに出る（数は裸、bool は `true` / `false`、`time.Duration` は `500ms` / `1.5s`、空白を含む文字列だけ `"..."`）
+- シグナルは `syscall.Signal` のまま渡さず `int` にする。そのまま渡すと Go の `Signal.String()` の `terminated` / `killed` になる
+- `transition` の `pid` は、`from` が `STARTING` / `RUNNING` / `STOPPING` のどれか、**かつ** `Process.Pid()` が 0 でないときだけ付ける。
+  状態の条件が前の代の古い pid をはじき（子が死んだあとも `Pid()` は前の代の値を返す）、`!= 0` の条件が exec の失敗をはじく（`STARTING → BACKOFF` で pid が無い）
+- `spawn` を `→ STARTING` の行に畳まないのは、`to(STARTING)` が `Start()` の**前**に呼ばれるから。
+  exec の失敗を「`STARTING` に入ったあとの起動失敗」として `BACKOFF` に流す経路（[ライフサイクル](Process-Lifecycle#起動失敗と-backoff)）を変えずに pid を出すには、`Start()` の後に 1 行足すのが素直
+- 従来の標準出力向けの桁揃え表示 `  6.03s  crashloop:0  RUNNING  → EXITED    exit 42 (expected=false)` は、ファイルには入らない。
+  桁揃えは端末で読むための見た目で、制御シェルの `tail` 相当のコマンドが同じ属性から作り直せる
+
+### 書き手は 1 本
 
 ログに書くのは `Run()` のループと、その前（`startup`）と後（ファイルを閉じる）の `main` だけ。
 
@@ -182,7 +223,7 @@ grep to=BACKOFF run.log                                          # 起動失敗�
 - slog のハンドラは 1 行を 1 回の `Write` で書き、内部で mutex を持つ。仮に 2 本の goroutine から書いても行は混ざらない。
   守りたいのは「閉じたファイルに書かない」ことであって、行の原子性ではない
 
-## JSON にしたとき
+### JSON にしたとき
 
 `slog.NewJSONHandler` に差し替えるとキーはそのままで、値の見た目だけ変わる。
 
@@ -192,7 +233,7 @@ grep to=BACKOFF run.log                                          # 起動失敗�
 | `delay`（`time.Duration`） | `500ms` | ナノ秒の整数 `500000000` |
 | `signal` | `15` | `15`。どちらも `int` にしてから渡すのが前提。`syscall.Signal` のまま渡すと Text では `terminated`、JSON では `15` と、ハンドラで見た目が割れる |
 
-## 本家 supervisord との違い
+### 本家 supervisord との違い
 
 | | supervisord | taskmaster |
 |---|---|---|
@@ -203,7 +244,7 @@ grep to=BACKOFF run.log                                          # 起動失敗�
 | レベル | `STARTING` 中の死は WARN、`FATAL`（`gave up:`）は INFO | `→ BACKOFF` は WARN、`→ FATAL` は ERROR |
 | レベル切り替え（`-e`）・ローテーション（`-y` / `-z`） | ある | 無い |
 
-## やらないこと
+### やらないこと
 
 - ローテーション、レベルの切り替え、標準出力へのミラー
 - メール / HTTP / syslog への通知（ボーナス。`to()` から呼ぶ口を薄く保っておけば、シンクを 1 つ足すだけで済む。フィルタは `level` と `expected=false` で掛けられる）
