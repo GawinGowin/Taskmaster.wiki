@@ -59,14 +59,14 @@ kill -TERM $(pgrep -x taskmasterd)       # 止める（taskmasterd の端末で 
 |---|---|---|---|
 | `healthy` | `numprocs: 2`、生き続ける | 基本の起動と停止 | 3 秒で `RUNNING`。shutdown で `TERM` を受けて `to=STOPPED exitcode=143` |
 | `manual` | `autostart: false` | シェルから手で `start` する | `STOPPED` のまま（シェルは未実装） |
-| `workers` | `numprocs: 4`、`umask: 077` | 多重起動と umask | 4 本が `RUNNING`。umask は未適用（起動ログの `umask=` が親のまま） |
+| `workers` | `numprocs: 4`、`umask: 077` | 多重起動と umask | 4 本が `RUNNING`。起動ログが `umask=0077`（踏み台経由） |
 | `oneshot` | 8 tick で 0 終了、`autorestart: never` | 期待どおりの終了は上げ直さない | `to=EXITED exitcode=0 expected=true` で止まる |
 | `crashloop` | 3 tick 目（約 4 秒）に 42 で落ちる、`autorestart: unexpected` | 稼働後のクラッシュは無限に再起動 | `starttime: 3` を超えているので起動失敗にならず、`EXITED → STARTING` を繰り返す |
 | `reaper` | 6 tick で 0 終了、`autorestart: always` | 正常終了でも上げ直す（`oneshot` との対比） | `to=EXITED exitcode=0 expected=true` のあと `to=STARTING` を繰り返す |
 | `earlyexit` | 1 tick で 1 終了、`starttime: 5`、`startretries: 2` | 起動失敗の再試行と `FATAL` | `BACKOFF` を 3 回通って 1.5 秒ほどで `FATAL` |
 | `slowstop` | `stopsignal: USR1`、後始末 8 秒 | 猶予内に自力で終わる停止 | `to=STOPPING stopsignal=10` → 8 秒後に `to=STOPPED exitcode=138` |
 | `stubborn` | 停止シグナルを無視、`stoptime: 5` | `stoptime` 超過の `SIGKILL` | `to=STOPPING` → 5 秒後に `msg=kill`（WARN）と `to=STOPPED signal=9` |
-| `noisy` | 1 tick に 50 行 + 毎 tick stderr | 大量出力でファイルが詰まらないか | `/tmp/tm-noisy.stdout` が伸び続ける |
+| `noisy` | 1 tick に 50 行 + 毎 tick stderr。**`umask` を書かない唯一の program** | 大量出力でファイルが詰まらないか。umask の直接経路 | `/tmp/tm-noisy.stdout` が伸び続ける。起動ログの `umask=` は taskmasterd を起動したシェルの値のまま |
 | `silent` | `noisy` と同じ量、`stdout` / `stderr` が空 | 空は破棄 | ファイルは作られない（`/dev/null`） |
 
 shutdown を掛けると全 program に同時に停止が入るので、taskmasterd が終わるのは `slowstop` が終わる約 8 秒後。

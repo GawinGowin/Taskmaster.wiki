@@ -47,6 +47,6 @@
 | 出力 | `stdout_logfile` / `stderr_logfile` / `redirect_stderr` | `stdout` / `stderr`（同じパスなら 1 回だけ開いて両方に渡す） | `AUTO` ↔ 破棄 |
 | 環境変数 | `environment` | `env`（親の環境に足す。同名は設定が勝つ） | 継承 |
 | 作業ディレクトリ | `directory` | `workingdir` | 変更しない |
-| umask | `umask` | `umask`（8 進。いまは検証のみで子に未適用） | 継承 |
+| umask | `umask` | `umask`（8 進。子にだけ効く。taskmasterd 自身を踏み台に再 exec して設定する） | 継承 |
 
 `autorestart` の値の綴りが違うのは、課題文が `always` / `never` / `unexpected` の語で要件を書いているため。
