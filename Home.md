@@ -9,7 +9,7 @@
 > [プロセスのライフサイクル](Process-Lifecycle)（状態機械・再起動・停止・shutdown）／
 > [並行モデル](Concurrency-Model)（単一ライター・世代番号・watcher）／
 > [クラス図](Class-Diagram)／
-> [出力の多重化](Output-Multiplexing)（設計）／
+> [出力の多重化](Output-Multiplexing)（ファイル層まで実装済み）／
 > [本家 supervisord と意図的に違えるところ](Differences-From-Supervisord)／
 > [検証シナリオ](Test-Scenarios)（`configs/taskmasterd.yaml` と `scripts/test.sh`）／
 > [イベントログ](Event-Log)（`-l` のファイルに何が 1 行ずつ出るか）。

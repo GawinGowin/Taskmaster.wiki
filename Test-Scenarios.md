@@ -4,7 +4,7 @@
 手で動かして[イベントログ](Event-Log)を読む。
 
 - [`scripts/test.sh`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/scripts/test.sh) — 被験プロセス。環境変数でふるまいを切り替える 1 本のスクリプト
-- [`configs/taskmasterd.yaml`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/configs/taskmasterd.yaml) — 機能 1 つ = program 1 つで並べた設定（11 program）
+- [`configs/taskmasterd.yaml`](https://github.com/GawinGowin/Taskmaster/blob/3c0574b/configs/taskmasterd.yaml) — 機能 1 つ = program 1 つで並べた設定（12 program。`fullbuf` だけ `test.sh` ではなく python）
 
 ## 動かし方
 
@@ -68,6 +68,7 @@ kill -TERM $(pgrep -x taskmasterd)       # 止める（taskmasterd の端末で 
 | `stubborn` | 停止シグナルを無視、`stoptime: 5` | `stoptime` 超過の `SIGKILL` | `to=STOPPING` → 5 秒後に `msg=kill`（WARN）と `to=STOPPED signal=9` |
 | `noisy` | 1 tick に 50 行 + 毎 tick stderr。**`umask` を書かない唯一の program** | 大量出力でファイルが詰まらないか。umask の直接経路 | `/tmp/tm-noisy.stdout` が伸び続ける。起動ログの `umask=` は taskmasterd を起動したシェルの値のまま |
 | `silent` | `noisy` と同じ量、`stdout` / `stderr` が空 | 空は破棄 | ファイルは作られない（`/dev/null`） |
+| `fullbuf` | `test.sh` ではなく `python3 -c`。8 本が 100 バイト × 500 行を吐いて 2 秒後に 0 終了（パイプ相手なので 8 KiB のブロックバッファ） | 1 ファイルを共有しても行が壊れない（[出力の多重化](Output-Multiplexing)） | `/tmp/tm-fullbuf.stdout` が 4000 行。設定のコメントにある `awk` で壊れた行を数えると 0 |
 
 shutdown を掛けると全 program に同時に停止が入るので、taskmasterd が終わるのは `slowstop` が終わる約 8 秒後。
 遷移の読み方は[プロセスのライフサイクル](Process-Lifecycle)。

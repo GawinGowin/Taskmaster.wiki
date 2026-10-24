@@ -38,13 +38,17 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
 - `umask` を書いた program は、`exec.Cmd` の `Path` を `/proc/self/exe` に差し替え、taskmasterd 自身を**踏み台**として起動する。
   踏み台は `main()` の冒頭で `IsSpawned` に当たり、`RunSpawn` が umask を設定してから本来のコマンドを exec する（pid はそのまま）。
   コマンドを `PATH` から探すのは親の側で、見つからなければ fork する前に失敗する
-- 出力は `ProgramGroup` が `O_APPEND` で開いた `*os.File`（未指定なら `/dev/null`）をそのまま子に渡す。
-  パイプで受けて配る `pump` / `sink` / `view` は設計だけで未実装（グレーの箱）
+- 出力は `Start()` のたびに張る `os.Pipe()` で受ける。子には書き端を渡し、`cmd.Start()` の後で親側の書き端を閉じ、
+  読み端ごとに `pump` を起こす（誰も待たない）。`pump` は読んだバイト列をそのまま `Sink` に流すだけで状態を持たない。
+  宛先が nil（`stdout:` が空）ならパイプを張らず、`cmd.Stdout` を nil のまま残して `os/exec` に `/dev/null` を開かせる
+- `Sink` は宛先ファイル 1 つの唯一の書き手。64 KiB 溜めて、まだ書き出していない最初の書き込みから 200ms で流す。`Close` で流してから閉じる。
+  `view`（制御シェルへのプレフィックス付き出力）はまだ無い（グレーの箱）
 
 ### `cmd/taskmasterd` — 実行ファイル
 
-`-c` で設定ファイルのパスを受け取り、`config.Load` で読み、`controller.New` で組み立てる。`-l` のイベントログを `O_APPEND` で開いて
-`slog.Logger`（TextHandler）を作り、`startup` の行を書いてから `Run(logger)` を回し、抜けたら `exit` の行を書く。
+`-c` で設定ファイルのパスを受け取り、`config.Load` で読む。`-l` のイベントログを `O_APPEND` で開いてから `controller.New` で組み立て
+（ログが開けないときに出力ファイルを空で作らないため）、`slog.Logger`（TextHandler）を作り、`startup` の行を書いてから `Run(logger)` を回す。
+抜けたら `Controller.Close()` で全 `Sink` を流して閉じ、`exit` の行を書く。閉じるのに失敗したら stderr に出して終了コード 1。
 
 ### `internal/controller`
 
@@ -64,13 +68,14 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
   `ProgramGroup` の状態は表示用の導出値（`numprocs` で `app:0` が RUNNING、`app:1` が BACKOFF は正しい姿）
 - `Controller` はイベントの `id` から `Process` を引く表（`byID`）を持つ。`Process` は `ProgramGroup` への逆参照を持たない
 
-出力の層（`sink` / `view`）は決めてあるが未実装。いまは `ProgramGroup` が `O_APPEND` で開いた `*os.File` を子に直接渡している。
+出力の層:
 
-- **`sink` の所有は `Controller` が持つ `map[宛先パス]*sink` のレジストリ**。
+- **`Sink` の所有は `Controller` が持つ `map[絶対パス]*Sink` のレジストリ**（`sinkFor` が引き、無ければ開いて登録する）。
   `ProgramGroup` は自分のパスしか知らず重複を判定できないので、畳むのはレジストリ側。
-  `ProgramGroup` が持つのはそこから引いた**ポインタ**（同じパスなら `stdout` と `stderr` が同一）
-- **`view` は全体で 1 つ**。寿命が taskmasterd と同じで、宛先を差し替えるのも `Controller` 側
-- `sink` と `view` は `sync.Mutex` を含むので**必ずポインタで持つ**（値コピーは `go vet` の copylocks）
+  `ProgramGroup` と `Process` が持つのはそこから引いた**ポインタ**（同じパスなら `stdout` と `stderr` が同一。別 program とも共有する）
+- `Sink` を閉じるのは `Controller.Close()` だけ（`New` が途中で失敗したときと、taskmasterd の終了時）
+- **`view` は全体で 1 つ**（未実装）。寿命が taskmasterd と同じで、宛先を差し替えるのも `Controller` 側
+- `Sink` と `view` は `sync.Mutex` を含むので**必ずポインタで持つ**（値コピーは `go vet` の copylocks）
 
 ### イベント — `Controller` のループの語彙
 

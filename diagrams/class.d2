@@ -106,12 +106,12 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     "-proc: *os.Process  // exec.Cmd は持たない（Start() が返す wait の中だけ）"
     -name: string
     -index: int
-    "-stdout / -stderr: *os.File  // ProgramGroup が開いたものを受け取る"
+    "-stdout / -stderr: *Sink  // 宛先。Controller のレジストリから借りる。nil は破棄"
     -state: State
     "-gen: uint64  // 何代目の起動か"
     "-retries: int  // 起動失敗の連続回数。RUNNING か FATAL で 0 に戻る"
     "+New(p, name, index, stdout, stderr)": "(*Process, error)"
-    "+Start()": "(wait func() (*os.ProcessState, error), error)"
+    "+Start()": "(wait func() (*os.ProcessState, error), error) — 宛先があれば os.Pipe() を張り、cmd.Start() の後に書き端を閉じて pump を起こす"
     "+Pid()": int
     "+ID()": "string — name:index"
     "+State()": State
@@ -128,7 +128,6 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     shape: class
 
     "-envSlice(m)": "[]string — os.Environ() に足す"
-    "+OpenRedirect(path)": "(*os.File, error) — \"\" なら /dev/null。暫定"
   }
 
   State: "State «enumeration»" {
@@ -153,21 +152,24 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     -w: io.Writer
   }
 
-  sink: "sink（未実装）" {
+  Sink: "Sink — 宛先ファイルの唯一の書き手" {
     shape: class
-    class: planned
 
     -mu: sync.Mutex
-    -f: "*os.File"
-    -bw: "*bufio.Writer"
+    "-f: *os.File  // nil が閉じた印"
+    "-bw: *bufio.Writer  // 64 KiB"
     -timer: "*time.Timer"
+    "-pending: bool  // 仕掛けてあって、まだ流していない"
+    "+NewSink(f)": "(*Sink, error) — nil は弾く"
+    "+Write(p)": "バッファに積む。最初の未書き出しから 200ms で流す"
+    "-flush()": "タイマーから呼ばれる"
+    "+Close()": "error — 流してから閉じる。2 回目は ErrClosed"
   }
 
-  pump: "pump «utility, stateless»（未実装）" {
+  pump: "pump «utility, stateless»" {
     shape: class
-    class: planned
 
-    "+pump(r, id, pid, sep, sink, view)"
+    "-pump(r, file)": "読み端を 16 KiB の ReadSlice で読み、そのまま Sink に流す。EOF で読み端を閉じる。誰も待たない"
   }
 }
 
@@ -183,9 +185,12 @@ controller: "internal/controller" {
     "-shutdown: bool"
     "-logger: *slog.Logger  // Run(logger) で受ける。書くのはこのループだけ"
     "-byID: map[string]*Process  // イベントの id から引く"
-    "-sinks: map[string]*sink  // 未実装。キーは宛先パス。重複をここで畳む"
+    "-sinks: map[string]*Sink  // キーは絶対パス。重複をここで畳む"
     "-view: *view  // 未実装。全体で 1 つ"
-    "+New(cfg)": "(*Controller, error)"
+    "+New(cfg)": "(*Controller, error) — 途中で失敗したら開いた Sink を閉じる"
+    "+Close()": "error — 全 Sink を流して閉じる。Run() の後に main が 1 回呼ぶ"
+    "-sinkFor(path)": "(*Sink, error) — レジストリを引き、無ければ O_APPEND で開いて登録。\"\" なら nil（破棄）"
+    "-newProgramGroup(p, name)": "(*ProgramGroup, error) — sinkFor で引いた Sink を Process に渡す"
     "+Run(logger)": "シグナルを張り autostart を起動。shutdown 後に全プロセスが終端状態になるまでループ"
     "-start(p)": "gen++ → STARTING → Start()（失敗なら startFailed）→ msg=spawn → watcher と starttime タイマーを張る"
     "-startFailed(p, how)": "how は死に方の属性。BACKOFF に落とし、retries × 500ms 後に再起動。startretries を超えたら FATAL"
@@ -200,15 +205,12 @@ controller: "internal/controller" {
 
     "-spec: config.Program"
     "-procs: []*Process"
-    "-stdout / -stderr: *os.File  // 現状。同じパスなら同一 *os.File"
-    "-stdout / -stderr: *sink  // 未実装。Controller のレジストリから引く"
-    "-closeFd()": "New() が途中で失敗したときだけ閉じる"
+    "-stdout / -stderr: *Sink  // Controller のレジストリから引く。同じパスなら同一"
   }
 
   関数: "パッケージ関数" {
     shape: class
 
-    "newProgramGroup(p, name)": "(*ProgramGroup, error) — 出力ファイルを program につき 1 回 open"
     "death(ps, err)": "slog.Attr — exitcode | signal | err のどれか 1 つ"
     "isExpected(ps, codes)": "bool — シグナル死は常に想定外"
   }
@@ -284,7 +286,7 @@ cmd: "cmd/taskmasterd — 実行ファイル" {
     "-cfgPath: *string  // -c（既定 taskmasterd.yaml）"
     "-logPath: *string  // -l（既定 taskmasterd.log。O_APPEND）"
     "-showVersion: *bool  // -V"
-    "-run()": "error — config.Load → controller.New → ログを開く → startup → Run → exit"
+    "-run()": "error — config.Load → ログを開く → controller.New → startup → Run → Close → exit"
   }
 }
 
@@ -300,7 +302,7 @@ cmd: "cmd/taskmasterd — 実行ファイル" {
     +Dir: string
     +Env: "[]string"
     +SysProcAttr: "*syscall.SysProcAttr"
-    "+Stdout / +Stderr: io.Writer  // *os.File を渡す（fd 直結）"
+    "+Stdout / +Stderr: io.Writer  // パイプの書き端（*os.File）。破棄なら nil のまま（os/exec が /dev/null を開く）"
     "+Start()": error
     "+Wait()": error
   }
@@ -375,9 +377,23 @@ controller.ProgramGroup -> process.Process: "procs 1..*（numprocs 個。寿命:
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
-controller.ProgramGroup -> 標準ライブラリ.File: "stdout / stderr（現状。program 単位で 1 回 open し、numprocs 個の子で共有）" {
+controller.Controller -> process.Sink: "sinks（宛先パスごとに 1 枚。寿命: プロセス終了まで。終了時に Close）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
+}
+process.Sink -> 標準ライブラリ.File: "f（O_APPEND で開いたもの）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+}
+
+# --- 集約（◇ 白抜き）= 持っているが寿命は別。共有されうる
+controller.ProgramGroup -> process.Sink: "stdout / stderr（レジストリから引いたポインタ。別 program と共有されうる）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: false
+}
+process.Process -> process.Sink: "stdout / stderr（同上。nil は破棄）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: false
 }
 cmd.main -> 標準ライブラリ.Logger: "-l のファイルに TextHandler で作る。startup / exit は main が書く" {
   source-arrowhead.shape: diamond
@@ -399,32 +415,17 @@ process.Process -> イベント.evExited: "start() が張った watcher が wait
 }
 イベント.evExited -> 標準ライブラリ.ProcessState: ps
 記録.Status -> process.State: State
+process.Process -> process.pump: "Start() ごとに 2 本起こす（持たない。誰も待たない。寿命: パイプの EOF まで）" {
+  style.stroke-dash: 3
+}
+process.pump -> process.Sink: "書き込む（素のバイト列）" {
+  style.stroke-dash: 3
+}
 
 # --- 未実装（破線・グレー）= 設計だけ決まっている
-process.Process -> process.pump: "2（stdout / stderr。寿命: 1 世代）" {
-  source-arrowhead.shape: diamond
-  source-arrowhead.style.filled: true
-  style.stroke-dash: 3
-  style.stroke: "#888888"
-  style.font-color: "#888888"
-}
-controller.Controller -> process.sink: "sinks（宛先パスごとに 1 枚。寿命: プロセス終了まで）" {
-  source-arrowhead.shape: diamond
-  source-arrowhead.style.filled: true
-  style.stroke-dash: 3
-  style.stroke: "#888888"
-  style.font-color: "#888888"
-}
 controller.Controller -> process.view: "view（全体で 1 つ）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
-  style.stroke-dash: 3
-  style.stroke: "#888888"
-  style.font-color: "#888888"
-}
-controller.ProgramGroup -> process.sink: "stdout / stderr（レジストリから引いたポインタ。別 program と共有されうる）" {
-  source-arrowhead.shape: diamond
-  source-arrowhead.style.filled: false
   style.stroke-dash: 3
   style.stroke: "#888888"
   style.font-color: "#888888"
@@ -439,12 +440,7 @@ controller.Controller -> 記録.Status: "snapshot() が作るコピー" {
   style.stroke: "#888888"
   style.font-color: "#888888"
 }
-process.pump -> process.sink: "書き込む（素のバイト列）" {
-  style.stroke-dash: 3
-  style.stroke: "#888888"
-  style.font-color: "#888888"
-}
-process.pump -> process.view: "書き込む（name:index/pid を付ける）" {
+process.pump -> process.view: "書き込む（name:index/pid を付ける。宛先の型は制御シェルと一緒に決める）" {
   style.stroke-dash: 3
   style.stroke: "#888888"
   style.font-color: "#888888"
