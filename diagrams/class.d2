@@ -1,4 +1,4 @@
-# Taskmaster のクラス図。実装済みのものと、これから作るもの（破線・グレー = 未実装）を 1 枚に描く。
+# Taskmaster のクラス図。
 # 型名は Controller / ProgramGroup / Process。
 # 再生成: d2 diagrams/class.d2 diagrams/class.svg
 #         d2 --scale 0.9 diagrams/class.d2 diagrams/class.png   # 既定の倍率だと幅が PNG の上限（32768px）を超える
@@ -16,14 +16,6 @@ classes: {
     style: {
       stroke-dash: 4
       opacity: 0.8
-    }
-  }
-  planned: {
-    style: {
-      stroke-dash: 3
-      stroke: "#888888"
-      font-color: "#888888"
-      opacity: 0.6
     }
   }
 }
@@ -144,9 +136,8 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     "+IsTerminal()": "bool — Stopped / Exited / Fatal"
   }
 
-  view: "view（未実装）" {
+  view: "view — 制御シェルへのプレフィックス付き出力" {
     shape: class
-    class: planned
 
     -mu: sync.Mutex
     -w: io.Writer
@@ -186,7 +177,7 @@ controller: "internal/controller" {
     "-logger: *slog.Logger  // Run(logger) で受ける。書くのはこのループだけ"
     "-byID: map[string]*Process  // イベントの id から引く"
     "-sinks: map[string]*Sink  // キーは絶対パス。重複をここで畳む"
-    "-view: *view  // 未実装。全体で 1 つ"
+    "-view: *view  // 全体で 1 つ"
     "+New(cfg)": "(*Controller, error) — 途中で失敗したら開いた Sink を閉じる"
     "+Close()": "error — 全 Sink を流して閉じる。Run() の後に main が 1 回呼ぶ"
     "-sinkFor(path)": "(*Sink, error) — レジストリを引き、無ければ O_APPEND で開いて登録。\"\" なら nil（破棄）"
@@ -225,8 +216,8 @@ controller: "internal/controller" {
     +ID: "string  // name:index"
     +State: State
     +Gen: uint64
-    "+Pid / Uptime / Retries / LastExit": "未実装（名前は未決）"
-    "※ 生の状態ではなくコピー。共有すると -race に出る。作る側（snapshot）は未実装"
+    "+Pid / Uptime / Retries / LastExit": "名前は未決"
+    "※ 生の状態ではなくコピー。共有すると -race に出る。作るのは Controller.snapshot()"
   }
 }
 
@@ -263,9 +254,8 @@ controller: "internal/controller" {
     "発生源: time.AfterFunc（startFailed() が retries × 500ms で張る）"
   }
 
-  evStatusQuery: "evStatusQuery（未実装）" {
+  evStatusQuery: {
     shape: class
-    class: planned
     -reply: "chan []Status"
     "発生源: シェル（readline の goroutine）"
     "※ 片道ではなく要求/応答"
@@ -422,26 +412,17 @@ process.pump -> process.Sink: "書き込む（素のバイト列）" {
   style.stroke-dash: 3
 }
 
-# --- 未実装（破線・グレー）= 設計だけ決まっている
+# --- 制御シェルまわり
 controller.Controller -> process.view: "view（全体で 1 つ）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
-  style.stroke-dash: 3
-  style.stroke: "#888888"
-  style.font-color: "#888888"
 }
 controller.Controller -> 記録.Status: "snapshot() が作るコピー" {
   style.stroke-dash: 3
-  style.stroke: "#888888"
-  style.font-color: "#888888"
 }
 イベント.evStatusQuery -> 記録.Status: "reply chan []Status" {
   style.stroke-dash: 3
-  style.stroke: "#888888"
-  style.font-color: "#888888"
 }
-process.pump -> process.view: "書き込む（name:index/pid を付ける。宛先の型は制御シェルと一緒に決める）" {
+process.pump -> process.view: "書き込む（name:index/pid を付ける。宛先の型は未決）" {
   style.stroke-dash: 3
-  style.stroke: "#888888"
-  style.font-color: "#888888"
 }

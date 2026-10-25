@@ -6,7 +6,7 @@ taskmasterd が「何が起きたか」を 1 行ずつ追記するファイル�
 - **場所**: `taskmasterd.log`（カレントディレクトリ）。`-l <path>` で変えられる。追記なので前回の起動の行も残る
 - **標準出力には出ない**。端末で見たいなら別端末で `tail -f`
 - **起動前のエラー**（設定エラー、ログファイルが開けない など）はこのファイルではなく stderr に出る。ログファイルが開けなければ子を 1 つも起動せずに終了する
-- **実装**: コード `0afb70c` で、このページの `msg` と属性のとおりに出る（[`controller.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go)、`startup` / `exit` は [`taskmasterd.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/cmd/taskmasterd/taskmasterd.go#L79-L85)）
+- **実装**: [`controller.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go)、`startup` / `exit` は [`taskmasterd.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/cmd/taskmasterd/taskmasterd.go#L79-L85)
 
 ## レベル: どの行を見ればいいか
 
@@ -47,7 +47,7 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 | `signal` | INFO | taskmasterd 自身がシグナルを受けた（[下記](#signal-の-action)） | `signal` `action` `reason` |
 | `signal_error` | INFO / **ERROR** | 停止シグナルか `SIGKILL` を送れなかった。相手がもう居ない（`err="no such process"`）なら INFO、それ以外は ERROR | `id` `gen` `pid` `signal` `err` |
 | `exit` | INFO | `Run()` を抜けた。全 program が終端状態 | `self` |
-| `reload` | INFO | **予約。** SIGHUP / `reload` が入ったら使う | （未定） |
+| `reload` | INFO | `SIGHUP` かシェルの `reload` で設定を読み直した | （未定） |
 
 ### signal の action
 
@@ -55,7 +55,7 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 |---|---|---|
 | 初回の `SIGINT` / `SIGTERM`（`signal=2` / `signal=15`） | `shutdown` | — |
 | 2 回目以降の `SIGINT` / `SIGTERM` | `ignore` | `already_shutting_down` |
-| `SIGHUP` | `ignore` | `not_implemented` |
+| `SIGHUP` | `reload` | — |
 
 ## 状態遷移
 
@@ -173,7 +173,7 @@ grep to=BACKOFF run.log                                          # 起動失敗�
 | `delay` | duration | 次の起動までの待ち時間 | `→ BACKOFF`（再試行するときだけ） |
 | `starttime` | int | 起動成功と見なした稼働秒数（設定値） | `→ RUNNING` |
 | `stopsignal` / `stoptime` | int / int | 送った停止シグナルの番号と、`SIGKILL` までの猶予秒数（設定値） | `→ STOPPING`、`kill`（`stoptime` のみ） |
-| `by` | string | 誰が止めたか。いまは `shutdown` だけ。予約: `shell`（制御シェルの `stop`）、`reload`（設定から消えた） | `→ STOPPING`、`BACKOFF → STOPPED` |
+| `by` | string | 誰が止めたか。`shutdown`（taskmasterd の終了）、`shell`（制御シェルの `stop`）、`reload`（設定から消えた） | `→ STOPPING`、`BACKOFF → STOPPED` |
 | `action` / `reason` | string | 受けたシグナルへの対応と、無視した理由 | `signal` |
 | `self` | int | taskmasterd 自身の pid | `startup`、`exit` |
 | `version` / `config` | string | taskmasterd のバージョンと設定ファイルのパス | `startup` |
@@ -219,7 +219,7 @@ grep to=BACKOFF run.log                                          # 起動失敗�
 ログに書くのは `Run()` のループと、その前（`startup`）と後（`exit`。そのあとファイルを閉じる）の `main` だけ。
 
 - シグナルを受け取る goroutine は**書かない**。`SIGINT` / `SIGTERM` / `SIGHUP` をすべて `evSignal{syscall.Signal}` に変換して送るだけで、
-  `action` / `reason` を決めて `msg=signal` を書くのはループ。reload が入ったときの受け口もここになる
+  `action` / `reason` を決めて `msg=signal` を書くのはループ。reload の受け口もここ
 - `Run()` を抜けたら `main` がファイルを閉じる。抜けたあとに書く goroutine が居ないことが前提なので、ループの外から書く経路を作らない
 - slog のハンドラは 1 行を 1 回の `Write` で書き、内部で mutex を持つ。仮に 2 本の goroutine から書いても行は混ざらない。
   守りたいのは「閉じたファイルに書かない」ことであって、行の原子性ではない

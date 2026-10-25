@@ -72,7 +72,7 @@ taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンド�
 
 | `main` が待つもの | 取り残されたシェルは | 起こさないと |
 |---|---|---|
-| `Run()`（`main` が `Run()` を呼び、シェルは別の goroutine。今の形） | `main` が返るとプロセスごと消える | 送信・返事待ちで取り残されても実害は無い。`Readline()` の中で消えると端末が raw mode のまま残る |
+| `Run()`（`main` が `Run()` を呼び、シェルは別の goroutine。taskmasterd はこちら） | `main` が返るとプロセスごと消える | 送信・返事待ちで取り残されても実害は無い。`Readline()` の中で消えると端末が raw mode のまま残る |
 | シェル（シェルを `main` で回し、`Run()` は別の goroutine） | `main` が返らない | どの 3 か所で止まっていても、taskmasterd が終わらない |
 
 - どちらの形でも `done` と `rl.Close()` は要る。前者は端末を戻すため、後者はプロセスを終わらせるため
@@ -175,7 +175,7 @@ readline は `Readline()` の間だけ端末を raw mode にして `ISIG` を落
 | いつ | 行き先 | 結果 |
 |---|---|---|
 | `Readline()` の中（プロンプト表示中） | 1 バイト（`0x03`）として readline が読み、`ErrInterrupt` を返す | プロンプトに戻る。ループには何も送らない |
-| `Readline()` の外（返事を待っている間など） | 端末ドライバが SIGINT を送り、シグナル変換 goroutine が `evSignal` にする | 今のコードでは shutdown |
+| `Readline()` の外（返事を待っている間など） | 端末ドライバが SIGINT を送り、シグナル変換 goroutine が `evSignal` にする | shutdown（下の未決を参照） |
 | 別の端末から `kill -INT` / `kill -TERM` | `evSignal` | shutdown |
 
 - 子はそれぞれ別のプロセスグループにいるので、どの場合も子には SIGINT が届かない
@@ -183,7 +183,6 @@ readline は `Readline()` の間だけ端末を raw mode にして `ISIG` を落
 - readline が自分で `signal.Notify` するのは SIGWINCH（端末幅）だけ。INT / TERM / HUP はシグナル変換 goroutine だけが受ける
 - 未決: `Readline()` の外で押した Ctrl-C をどうするか。SIGINT を shutdown のまま残すか、`signal.Notify` から外して shutdown を TERM と `quit` / Ctrl-D に限るか。
   後者を選ぶと、外からの `kill -INT` も効かなくなる
-- 未実測: 上の表はソースを読んで書いた。実機ではまだ確かめていない
 
 本家は supervisord と supervisorctl の 2 プロセスなので、Ctrl-C の意味がプロセスごとに 1 つに決まっている。
 taskmasterd は 1 プロセスで両方を兼ねるので、そのまま借りられる前例は無い（[本家 supervisord と意図的に違えるところ](Differences-From-Supervisord)）。
@@ -196,7 +195,7 @@ taskmasterd は 1 プロセスで両方を兼ねるので、そのまま借り�
 ## 出力
 
 - 端末の stdout に書くのはシェルの返答だけ。イベントログは `-l` のファイルにだけ書く（[イベントログ](Event-Log)）
-- ループ側から非同期に端末へ出すもの（将来の `tail -f` 相当のビュー）は `rl.Stdout()` を通す。
+- ループ側から非同期に端末へ出すもの（`tail -f` 相当のビュー）は `rl.Stdout()` を通す。
   `rl.Stdout()` 経由なら、プロンプトの表示中に書いても readline が行を描き直す。
   `os.Stdout` に直接書くと、プロンプトの行が崩れて、それ以降プロンプトが出てこない（実測済み）
 

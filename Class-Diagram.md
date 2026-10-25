@@ -10,7 +10,6 @@
 | **◇ 集約** | 持っているが寿命は別。**ほかと共有されうる** |
 | **点線の矢印** | 依存。使うだけで持っていない |
 | 破線の箱 | 標準ライブラリ |
-| 破線・グレーの箱と矢印 | **未実装**。設計だけ決まっているもの |
 
 寿命は UML の記法では表せないので、矢印のラベルに書いている（「寿命: 1 世代」など）。
 
@@ -42,7 +41,7 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
   読み端ごとに `pump` を起こす（誰も待たない）。`pump` は読んだバイト列をそのまま `Sink` に流すだけで状態を持たない。
   宛先が nil（`stdout:` が空）ならパイプを張らず、`cmd.Stdout` を nil のまま残して `os/exec` に `/dev/null` を開かせる
 - `Sink` は宛先ファイル 1 つの唯一の書き手。64 KiB 溜めて、まだ書き出していない最初の書き込みから 200ms で流す。`Close` で流してから閉じる。
-  `view`（制御シェルへのプレフィックス付き出力）はまだ無い（グレーの箱）
+  制御シェルへ出すときは `view` が `name:index` / pid のプレフィックスを付ける
 
 ### `cmd/taskmasterd` — 実行ファイル
 
@@ -74,14 +73,14 @@ YAML のデコードは**型ごとの `UnmarshalYAML`** に分かれていて、
   `ProgramGroup` は自分のパスしか知らず重複を判定できないので、畳むのはレジストリ側。
   `ProgramGroup` と `Process` が持つのはそこから引いた**ポインタ**（同じパスなら `stdout` と `stderr` が同一。別 program とも共有する）
 - `Sink` を閉じるのは `Controller.Close()` だけ（`New` が途中で失敗したときと、taskmasterd の終了時）
-- **`view` は全体で 1 つ**（未実装）。寿命が taskmasterd と同じで、宛先を差し替えるのも `Controller` 側
+- **`view` は全体で 1 つ**。寿命が taskmasterd と同じで、宛先を差し替えるのも `Controller` 側
 - `Sink` と `view` は `sync.Mutex` を含むので**必ずポインタで持つ**（値コピーは `go vet` の copylocks）
 
 ### イベント — `Controller` のループの語彙
 
 `Controller` は `events chan event` でだけ外と繋がる。`event` は `isEvent()` を持つだけの封印 interface で、
 イベントは値を運ぶだけで振る舞いを持たない
-（予定している `evStatusQuery` だけは返信用 channel を同梱するので、片道ではなく要求/応答）。
+（`evStatusQuery` だけは返信用 channel を同梱するので、片道ではなく要求/応答）。
 
 発生源は 4 系統で、**どれも状態を読み書きしない**。
 
@@ -100,7 +99,7 @@ watcher と starttime のタイマーは `start()`、バックオフのタイマ
 
 - `Status` は `status` 表示用のスナップショット。`kubectl get pods` の 1 行ぶんに近い。
   **生の状態ではなくコピー**を返信 channel で渡す（共有すると `-race` に出る）。
-  型はあるが、作る側（`snapshot()`）と返信 channel は未実装
+  作るのは `Controller` の `snapshot()`
 - 状態遷移の記録は型を持たない。`to()` が `Controller` の `*slog.Logger` に属性を渡して `msg=transition` を 1 行書く。
   **イベントログの行とテストの検証材料が同じもの**。書き出し先は `-l` のファイル（[イベントログ](Event-Log)）
 

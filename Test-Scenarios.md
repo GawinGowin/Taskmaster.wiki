@@ -55,10 +55,10 @@ kill -TERM $(pgrep -x taskmasterd)       # 止める（taskmasterd の端末で 
 
 ## program 一覧と期待する動き
 
-| program | `test.sh` の設定 | 確認したいこと | 現コードでの見え方 |
+| program | `test.sh` の設定 | 確認したいこと | 期待する見え方 |
 |---|---|---|---|
 | `healthy` | `numprocs: 2`、生き続ける | 基本の起動と停止 | 3 秒で `RUNNING`。shutdown で `TERM` を受けて `to=STOPPED exitcode=143` |
-| `manual` | `autostart: false` | シェルから手で `start` する | `STOPPED` のまま（シェルは未実装） |
+| `manual` | `autostart: false` | シェルから手で `start` する | 起動直後は `STOPPED` のまま。シェルの `start manual` で `STARTING` → `RUNNING` |
 | `workers` | `numprocs: 4`、`umask: 077` | 多重起動と umask | 4 本が `RUNNING`。起動ログが `umask=0077`（踏み台経由） |
 | `oneshot` | 8 tick で 0 終了、`autorestart: never` | 期待どおりの終了は上げ直さない | `to=EXITED exitcode=0 expected=true` で止まる |
 | `crashloop` | 3 tick 目（約 4 秒）に 42 で落ちる、`autorestart: unexpected` | 稼働後のクラッシュは無限に再起動 | `starttime: 3` を超えているので起動失敗にならず、`EXITED → STARTING` を繰り返す |

@@ -74,10 +74,9 @@ case evStartTimeElapsed:
 ループの外の goroutine はログを書かない。
 
 `Process.SetState` / `NextGen` / `NextRetries` は公開メソッドだが、呼んでよいのは `Controller` の決まった関数だけ。
-いまはコメントで守っているだけで、型で強制する仕組みは無い。
+コメントで守るだけで、型では強制しない。
 
 ## 既知の穴
 
-- **`Run()` を抜けたあともタイマーは鳴る。** `time.AfterFunc` を取り消していないので、shutdown 後に `evStopTimeout` などが受け手のいない channel へ送られる。バッファ（64）が埋まると送信側の goroutine が残る。いまは `Run()` のあと `main` がすぐ終わるので実害は無いが、`Run()` を何度も呼ぶテストを書くときに直す
+- **`Run()` を抜けたあともタイマーは鳴る。** `time.AfterFunc` を取り消していないので、shutdown 後に `evStopTimeout` などが受け手のいない channel へ送られる。バッファ（64）が埋まると送信側の goroutine が残る。`Run()` のあと `main` はすぐ終わるので実害は無いが、同じプロセスで `Run()` を何度も呼ぶ（テストなど）と効いてくる
 - **グループ宛の送信と pid の再利用。** `kill(-pid, sig)` は pidfd を通らない。watcher が回収してから `evExited` が届くまでの隙間に `stop` / `evStopTimeout` が走ると、再利用された pid のグループに送りうる。窓は小さいが 0 ではない
-- `-race`（`make test`）で叩く `controller` のテストはまだ無い。`config` / `process` にはある

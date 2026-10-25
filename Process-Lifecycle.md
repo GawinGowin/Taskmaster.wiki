@@ -86,8 +86,8 @@ taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る�
 3. 全プロセスが終端状態（`STOPPED` / `EXITED` / `FATAL`）になったらループを抜けて終了する
 
 ループを抜けるのは shutdown のときだけ。**全 program が自然に終わっても taskmasterd は終わらず、次のシグナルを待ち続ける**。
-2 回目の `SIGINT` / `SIGTERM` は `msg=signal action=ignore reason=already_shutting_down` を書いて無視する。`SIGHUP` は受け取るが、
-設定の再読み込みは未実装なので `action=ignore reason=not_implemented` を書いて何もしない。
+2 回目の `SIGINT` / `SIGTERM` は `msg=signal action=ignore reason=already_shutting_down` を書いて無視する。`SIGHUP` は shutdown ではなく
+設定の再読み込み（reload）の合図で、`msg=signal action=reload` を書いて差分を適用する（[本家と違えるところ](Differences-From-Supervisord)）。
 
 ## 遷移のログ
 
