@@ -1,6 +1,5 @@
 # 制御シェルの配線。どの goroutine が何をし、どの channel で繋がるか。
-# 枠 = goroutine（① main / ② シェル / ③ 見張り）。枠の外の円筒・箱は goroutine をまたぐ channel。
-# 実線 = 実装済み、破線・グレー = 未実装（設計だけ決まっている）。
+# 太枠 = goroutine（① main / ② シェル / ③ 見張り、ほかにシグナル変換）。枠の外の円筒は goroutine をまたぐ channel。
 # 再生成: d2 diagrams/shell.d2 diagrams/shell.svg
 #         d2 diagrams/shell.d2 diagrams/shell.png
 
@@ -13,46 +12,26 @@ vars: {
 direction: down
 
 classes: {
-  planned: {
-    style: {
-      stroke-dash: 3
-      stroke: "#888888"
-      font-color: "#888888"
-      opacity: 0.6
-    }
-  }
-  planned-edge: {
-    style: {
-      stroke-dash: 3
-      stroke: "#888888"
-      font-color: "#888888"
-    }
-  }
   goroutine: {
+    label.near: top-center
     style: {
-      stroke-width: 3
-      font-size: 20
+      stroke-width: 4
+      font-size: 22
       bold: true
     }
   }
-  planned-goroutine: {
+  goroutine-box: {
     style: {
-      stroke-width: 3
-      stroke-dash: 5
-      stroke: "#888888"
-      font-color: "#666666"
-      font-size: 20
-      bold: true
+      stroke-width: 4
+      font-size: 18
     }
   }
 }
 
-tty: "端末\n（フォアグラウンドのプロセスグループ）" {
-  shape: rectangle
-}
+tty: "端末\n（フォアグラウンドのプロセスグループ）"
 
-shell: "② シェル goroutine（未実装）\nRunShell。入力を待ち、要求を送り、返事を待つ" {
-  class: planned-goroutine
+shell: "② シェル goroutine（RunShell）\n入力を待ち、要求を送り、返事を待つ" {
+  class: goroutine
   direction: down
 
   rl: "readline.Instance\nReadline() / Stdout() / Close()"
@@ -60,17 +39,19 @@ shell: "② シェル goroutine（未実装）\nRunShell。入力を待ち、要
   syntax: "構文（純関数）\nargv[0] をディスパッチ表で引く\n対象を name / name:index / all に分ける"
   table: "ディスパッチ表\n名前 → ハンドラ\n（補完の木もここから作る）"
 
-  rl -> lex: "1 行" {class: planned-edge}
-  lex -> syntax: "argv（空なら戻る）" {class: planned-edge}
-  table -> syntax: "引く" {class: planned-edge}
-  table -> rl: "補完の木" {class: planned-edge}
+  rl -> lex: "1 行"
+  lex -> syntax: "argv（空なら戻る）"
+  table -> syntax: "引く"
+  table -> rl: "補完の木"
 }
 
-watch: "③ 見張り goroutine（未実装）\nRunShell が rl を作った直後に立てる\n\n<-done で寝て、閉じたら rl.Close() を呼んで終わる\n（それ以外は何もしない）" {
-  class: planned-goroutine
+watch: "③ 見張り goroutine\nRunShell が rl を作った直後に立てる\n\n<-done で寝る\n閉じたら rl.Close() を呼んで終わる\n（ほかには何もしない）" {
+  class: goroutine-box
 }
 
-sig: "シグナル変換 goroutine\nsignal.Notify(INT, TERM, HUP)\n（Run() が立てる補助）"
+sig: "シグナル変換 goroutine\nRun() が立てる\n\nsignal.Notify(INT, TERM, HUP)\n受けたシグナルを evSignal にする" {
+  class: goroutine-box
+}
 
 main: "① main goroutine\nRun() を呼び、返ったら ② を join する" {
   class: goroutine
@@ -78,12 +59,10 @@ main: "① main goroutine\nRun() を呼び、返ったら ② を join する" {
 
   loop: "Run() のループ\n状態を書き換える唯一の場所\n名前・index・状態の検査（意味の段）"
   stop: "stop(p, by)\nstopsignal を kill(-pid) で送る"
-  join: "Run() が返ったあと\n<-exited で ② が抜けきるのを待って return" {
-    style: {stroke-dash: 3; stroke: "#888888"; font-color: "#888888"}
-  }
+  join: "Run() が返ったあと\n<-exited で ② が抜けきるのを待って return"
 
   loop -> stop
-  loop -> join: "Run() が返る" {class: planned-edge}
+  loop -> join: "Run() が返る"
 }
 
 events: "events chan event\n（バッファ 64）" {
@@ -91,11 +70,9 @@ events: "events chan event\n（バッファ 64）" {
 }
 done: "done chan struct{}\n① が Run() を抜けるときに close" {
   shape: queue
-  class: planned
 }
 exited: "exited chan struct{}\n② が return するときに close" {
   shape: queue
-  class: planned
 }
 
 children: "子プロセス\n（それぞれ別のプロセスグループ）"
@@ -105,39 +82,21 @@ logfile: "-l のファイル\n（イベントログ）" {
 }
 
 # --- 入力
-tty -> shell.rl: "キー入力（raw の間は Ctrl-C も 1 バイト）" {
-  class: planned-edge
-}
-tty -> sig: "SIGINT\nReadline() の外で Ctrl-C" {
-  style.stroke-dash: 3
-}
+tty -> shell.rl: "キー入力（raw の間は Ctrl-C も 1 バイト）"
+tty -> sig: "SIGINT\nReadline() の外で Ctrl-C"
 sig -> events: "evSignal"
 events -> main.loop
 
 # --- 要求と応答
-shell.syntax -> events: "要求{cmd, targets, reply}\n② は chan<- event として持つ\n送るときも <-done を一緒に見る" {
-  class: planned-edge
-}
-main.loop -> shell.syntax: "reply ← 結果（コピー）\n② は <-chan として持つ\n待つときも <-done を一緒に見る" {
-  class: planned-edge
-}
+shell.syntax -> events: "要求{cmd, targets, reply}\n② は chan<- event として持つ\n送るときも <-done を一緒に見る"
+main.loop -> shell.syntax: "reply ← 結果（コピー）\n② は <-chan として持つ\n待つときも <-done を一緒に見る"
 
 # --- 終了
-main.loop -> done: "close" {
-  class: planned-edge
-}
-done -> watch: "<-done" {
-  class: planned-edge
-}
-watch -> shell.rl: "rl.Close()\nselect の外にいる Readline() を起こす\nio.EOF で返る・raw を戻す" {
-  class: planned-edge
-}
-shell -> exited: "close" {
-  class: planned-edge
-}
-exited -> main.join: "<-exited" {
-  class: planned-edge
-}
+main.loop -> done: "close"
+done -> watch: "<-done"
+watch -> shell.rl: "rl.Close()\nselect の外にいる Readline() を起こす\nio.EOF で返る・raw を戻す"
+shell -> exited: "close"
+exited -> main.join: "<-exited"
 
 # --- 子と記録
 main.stop -> children: "stopsignal（by=shutdown / shell）"

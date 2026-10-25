@@ -9,7 +9,7 @@ taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンド�
 
 [![制御シェルの配線](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell.png)](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell.svg)
 
-実線は実装済み、破線・グレーは未実装。太枠は goroutine で、枠の外の円筒は goroutine をまたぐ channel。
+太枠は goroutine で、枠の外の円筒は goroutine をまたぐ channel。
 
 シェルまわりの goroutine は 3 本。
 
