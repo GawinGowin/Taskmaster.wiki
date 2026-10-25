@@ -9,7 +9,19 @@ taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンド�
 
 [![制御シェルの配線](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell.png)](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell.svg)
 
-実線は実装済み、破線・グレーは未実装。
+実線は実装済み、破線・グレーは未実装。太枠は goroutine で、枠の外の円筒は goroutine をまたぐ channel。
+
+シェルまわりの goroutine は 3 本。
+
+| | goroutine | すること |
+|---|---|---|
+| ① | main | `Run()` のループを回す。`Run()` が返ったら `<-exited` で ② を待ってから return |
+| ② | シェル（`RunShell`） | `Readline()` で入力を待ち、要求を `events` に送り、返事を待つ |
+| ③ | 見張り | `RunShell` が `rl` を作った直後に立てる。`<-done` で寝て、閉じたら `rl.Close()` を呼んで終わる |
+
+- ③ は状態を見張るわけではない。待つのは `done` だけで、`Controller` の状態は読まない
+- [並行モデル](Concurrency-Model)の watcher goroutine（プロセスごとに `cmd.Wait()` する）とは別物
+- ほかに `Run()` が立てるシグナル変換 goroutine、プロセスごとの watcher、タイマーがあるが、シェルとは `events` を介してしかつながらない
 
 - シェルは状態を読み書きしない。打たれた行を要求に組み立ててループへ送り、返事を待つだけ
 - ループが終わったことは `done` で知らせ、`rl.Close()` で `Readline()` を起こす。シェルが抜けきったことは `exited` で `main` に知らせる（次節）
