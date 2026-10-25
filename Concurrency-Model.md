@@ -1,11 +1,11 @@
 # 並行モデル
 
-taskmasterd の中で goroutine がどう分かれ、状態をどう守っているか。[クラス図](Class-Diagram)の「イベント」節の背景。
+taskmasterd の中で goroutine がどう分かれ、状態をどう守っているか。[クラス図](Class-Diagram)の「イベント」節の背景にあたる。
 
 ## 単一ライター
 
 状態（`Process` の `state` / `gen` / `retries`）を書き換えるのは **`Controller.Run()` のループ 1 本だけ**。mutex は使わない。
-ほかの goroutine は「起きたこと」を `events chan event` に送るだけで、状態を読みも書きもしない。
+ほかの goroutine は「起きたこと」を `events chan event` に送るだけで、状態の読み書きはしない。
 
 ```mermaid
 flowchart LR
@@ -18,25 +18,25 @@ flowchart LR
     L -->|"to()"| P["Process の state<br/>msg=transition を 1 行書く"]
 ```
 
-イベントは 5 種。値を運ぶだけで振る舞いを持たない（[`event.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/event.go)）。
+イベントは 5 種類。値を運ぶだけで、振る舞いは持たない（[`event.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/event.go)）。
 
 | イベント | 誰が送るか | 中身 |
 |---|---|---|
 | `evExited` | watcher goroutine | `id` / `gen` / `*os.ProcessState` / wait 自体のエラー |
-| `evStartTimeElapsed` | `start()` が張るタイマー | `id` / `gen` |
-| `evBackoffElapsed` | `startFailed()` が張るタイマー | `id` / `gen` |
-| `evStopTimeout` | `stop()` が張るタイマー | `id` / `gen` |
-| `evSignal` | `Run()` が張るシグナル変換 goroutine | 受けたシグナル（`syscall.Signal`）。shutdown か無視かはループが決める |
+| `evStartTimeElapsed` | `start()` が設定するタイマー | `id` / `gen` |
+| `evBackoffElapsed` | `startFailed()` が設定するタイマー | `id` / `gen` |
+| `evStopTimeout` | `stop()` が設定するタイマー | `id` / `gen` |
+| `evSignal` | `Run()` が起動するシグナル変換 goroutine | 受けたシグナル（`syscall.Signal`）。shutdown か無視かはループが決める |
 
 ループは `id`（`name:index`）から `Process` を引く表 `byID` を持つ。`Process` は自分の親（`ProgramGroup`）を知らない。
 
 ## 世代番号（gen）
 
-タイマーは「発火するころには状況が変わっている」。プロセスが死んで上げ直されたあとに前の代のタイマーが発火して
-**新しいプロセスを殺す**、というバグを必ず踏む。
+タイマーが発火するころには、状況が変わっていることがある。対策しなければ、プロセスが死んで再起動されたあとに前の世代のタイマーが発火し、
+**新しいプロセスを殺す**バグが必ず起きる。
 
-そこで `Process` に `gen`（何代目の起動か）を持たせ、タイマーと watcher には発行時の `gen` を焼き込む。
-受け取ったループは `Process` の今の `gen` と照合し、食い違えば黙って捨てる。あわせて「その状態のときにだけ意味があるイベントか」も見る
+そこで `Process` に `gen`（何回目の起動か）を持たせ、タイマーと watcher には作った時点の `gen` を持たせておく。
+イベントを受け取ったループは `Process` の現在の `gen` と照合し、一致しなければそのまま捨てる。あわせて、今の状態で意味があるイベントかも確かめる
 （`STARTING` でなければ `evStartTimeElapsed` は捨てる、など）。
 
 ```go
@@ -44,39 +44,39 @@ gen := p.NextGen()
 time.AfterFunc(starttime, func() { c.events <- evStartTimeElapsed{id, gen} })
 // ...
 case evStartTimeElapsed:
-    if p.Gen() != ev.gen || p.State() != process.Starting { continue } // 代が違う。捨てる
+    if p.Gen() != ev.gen || p.State() != process.Starting { continue } // 世代が違う。捨てる
 ```
 
 `gen` を進めるのは `start()` だけ。**停止処理で進めてはいけない。**
-`stop()` で進めてから停止シグナルを送ると、そのプロセスの watcher が送る `evExited` まで「代が違う」と捨てられ、`STOPPING` から永久に抜けなくなる。
+`stop()` で進めてから停止シグナルを送ると、そのプロセスの watcher が送る `evExited` まで「世代が違う」と捨てられ、`STOPPING` から永久に抜け出せなくなる。
 
 タイマーは取り消さない。`stoptime` の前にプロセスが死んでも `evStopTimeout` はあとから届くが、状態が `STOPPING` ではないので捨てられる。
 `BACKOFF` を打ち切って `STOPPED` にしたときも同じで、残っている backoff のタイマーは状態が `BACKOFF` ではないので捨てられる。
-もう一度 `BACKOFF` に戻るには `start()` を通るしかなく、そこで `gen` が進むので、古いタイマーが新しい代に化けることも無い。
+もう一度 `BACKOFF` に戻るには `start()` を通るしかなく、そこで `gen` が進むので、古いタイマーのイベントが新しい世代のものとして扱われることも無い。
 
-## 死の回収は `cmd.Wait()` に一本化
+## プロセスの終了は `cmd.Wait()` だけで検出する
 
-プロセスごとに watcher goroutine を 1 本立て、`Start()` が返す `wait` 関数を 1 回だけ呼んで `evExited` を送る
+プロセスごとに watcher goroutine を 1 本起動し、`Start()` が返す `wait` 関数を 1 回だけ呼んで `evExited` を送る
 （[`start`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L210-L239)）。
 「起動失敗か、期待どおりの終了か、こちらが止めたのか」の判断は watcher ではせず、ループに任せる。
 
 - `SIGCHLD` ハンドラは書かない。Go ランタイムが子プロセスを管理していて、`signal.Notify(SIGCHLD)` はそれと干渉する。`cmd.Wait()` が `wait4` するのでゾンビも残らない
-- 定期的な tick（生存確認の巡回）も持たない。`cmd.Wait()` は死を取りこぼさないので、tick は保険以上の役割が無い
-- `/proc` の存在で生死を判定しない。ゾンビは `/proc` に居る
-- `exec.Cmd` は `wait` 関数の中にだけ居て、`Process` は `*os.Process` しか持たない（[`Start`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/process/process.go#L61-L72)）。`cmd.Wait()` が書き込む `cmd.ProcessState` をループ側から読めないようにするため（読めると `-race` に出る）
-- 0 以外の終了コードやシグナル死は `*exec.ExitError` として返るが、それは「異常」ではないので剥がし、`evExited.err` には wait 自体の失敗だけを残す
+- 定期的な tick（生存確認の巡回）も持たない。`cmd.Wait()` はプロセスの終了を取りこぼさないので、tick を足しても保険にしかならない
+- `/proc` の有無で生死を判定しない。ゾンビも `/proc` に残る
+- `exec.Cmd` は `wait` 関数の中にだけ置き、`Process` は `*os.Process` しか持たない（[`Start`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/process/process.go#L61-L72)）。`cmd.Wait()` が書き込む `cmd.ProcessState` をループ側から読めないようにするため（読めると `-race` に出る）
+- 0 以外の終了コードやシグナルによる終了は `*exec.ExitError` として返るが、それは「異常」ではないので取り除き、`evExited.err` には wait 自体の失敗だけを残す
 
-## 遷移は 1 か所で
+## 状態遷移は 1 か所に集める
 
-状態を変える口は [`to(lvl, p, next, attrs...)`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L194-L208) の 1 か所。
-ここで `id` `from` `to` `gen`（と `pid`）に遷移ごとの属性を足し、`-l` のファイルに `msg=transition` の行として書く。状態機械のデバッグとイベントログが同じもの
+状態を変える関数は [`to(lvl, p, next, attrs...)`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L194-L208) の 1 つだけ。
+ここで `id` `from` `to` `gen`（と `pid`）に遷移ごとの属性を足し、`-l` のファイルに `msg=transition` の行として書く。状態機械のデバッグ出力とイベントログは同じものになる
 （[イベントログ](Event-Log)）。遷移でない行（`spawn` `kill` `signal` `signal_error`）もループの中で書き、`startup` / `exit` は `Run()` の前後に `main` が書く。
 ループの外の goroutine はログを書かない。
 
 `Process.SetState` / `NextGen` / `NextRetries` は公開メソッドだが、呼んでよいのは `Controller` の決まった関数だけ。
-コメントで守るだけで、型では強制しない。
+この制約はコメントで示すだけで、型では強制しない。
 
-## 既知の穴
+## 既知の問題
 
-- **`Run()` を抜けたあともタイマーは鳴る。** `time.AfterFunc` を取り消していないので、shutdown 後に `evStopTimeout` などが受け手のいない channel へ送られる。バッファ（64）が埋まると送信側の goroutine が残る。`Run()` のあと `main` はすぐ終わるので実害は無いが、同じプロセスで `Run()` を何度も呼ぶ（テストなど）と効いてくる
-- **グループ宛の送信と pid の再利用。** `kill(-pid, sig)` は pidfd を通らない。watcher が回収してから `evExited` が届くまでの隙間に `stop` / `evStopTimeout` が走ると、再利用された pid のグループに送りうる。窓は小さいが 0 ではない
+- `Run()` から戻ったあともタイマーは発火する。`time.AfterFunc` を取り消していないので、shutdown 後に `evStopTimeout` などが受け手のいない channel へ送られる。バッファ（64）が埋まると、送信側の goroutine がブロックしたまま残る。`Run()` のあと `main` はすぐ終わるので実害は無いが、同じプロセスで `Run()` を何度も呼ぶ（テストなど）と影響が出る
+- グループ宛の送信と pid の再利用。`kill(-pid, sig)` は pidfd を使わない。watcher が子を回収してから `evExited` が届くまでの間に `stop` / `evStopTimeout` が処理されると、再利用された pid のグループにシグナルを送りうる。その間隔は短いが 0 ではない

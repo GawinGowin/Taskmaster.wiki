@@ -68,7 +68,7 @@ config: "internal/config — 設定を読んで検証する" {
   Stopsignal: {
     shape: class
     "syscall.Signal"
-    "+UnmarshalYAML(n)": "error — 7 個のホワイトリスト"
+    "+UnmarshalYAML(n)": "error — 7 個の許可リスト"
   }
 
   Autorestart: "Autorestart «enumeration»" {
@@ -98,12 +98,12 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     "-proc: *os.Process  // exec.Cmd は持たない（Start() が返す wait の中だけ）"
     -name: string
     -index: int
-    "-stdout / -stderr: *Sink  // 宛先。Controller のレジストリから借りる。nil は破棄"
+    "-stdout / -stderr: *Sink  // 宛先。Controller のレジストリから引く。nil は破棄"
     -state: State
-    "-gen: uint64  // 何代目の起動か"
+    "-gen: uint64  // 何回目の起動か"
     "-retries: int  // 起動失敗の連続回数。RUNNING か FATAL で 0 に戻る"
     "+New(p, name, index, stdout, stderr)": "(*Process, error)"
-    "+Start()": "(wait func() (*os.ProcessState, error), error) — 宛先があれば os.Pipe() を張り、cmd.Start() の後に書き端を閉じて pump を起こす"
+    "+Start()": "(wait func() (*os.ProcessState, error), error) — 宛先があれば os.Pipe() を作り、cmd.Start() の後に書き端を閉じて pump を起動する"
     "+Pid()": int
     "+ID()": "string — name:index"
     "+State()": State
@@ -150,17 +150,17 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     "-f: *os.File  // nil が閉じた印"
     "-bw: *bufio.Writer  // 64 KiB"
     -timer: "*time.Timer"
-    "-pending: bool  // 仕掛けてあって、まだ流していない"
-    "+NewSink(f)": "(*Sink, error) — nil は弾く"
-    "+Write(p)": "バッファに積む。最初の未書き出しから 200ms で流す"
+    "-pending: bool  // タイマーを設定済みで、まだフラッシュしていない"
+    "+NewSink(f)": "(*Sink, error) — nil は拒否する"
+    "+Write(p)": "バッファにためる。まだ書き出していない最初の書き込みから 200ms でフラッシュする"
     "-flush()": "タイマーから呼ばれる"
-    "+Close()": "error — 流してから閉じる。2 回目は ErrClosed"
+    "+Close()": "error — フラッシュしてから閉じる。2 回目は ErrClosed"
   }
 
   pump: "pump «utility, stateless»" {
     shape: class
 
-    "-pump(r, file)": "読み端を 16 KiB の ReadSlice で読み、そのまま Sink に流す。EOF で読み端を閉じる。誰も待たない"
+    "-pump(r, file)": "読み端を 16 KiB の ReadSlice で読み、そのまま Sink に書き込む。EOF で読み端を閉じる。終了は誰も待たない"
   }
 }
 
@@ -176,15 +176,15 @@ controller: "internal/controller" {
     "-shutdown: bool"
     "-logger: *slog.Logger  // Run(logger) で受ける。書くのはこのループだけ"
     "-byID: map[string]*Process  // イベントの id から引く"
-    "-sinks: map[string]*Sink  // キーは絶対パス。重複をここで畳む"
+    "-sinks: map[string]*Sink  // キーは絶対パス。同じパスをここで 1 つにまとめる"
     "-view: *view  // 全体で 1 つ"
     "+New(cfg)": "(*Controller, error) — 途中で失敗したら開いた Sink を閉じる"
-    "+Close()": "error — 全 Sink を流して閉じる。Run() の後に main が 1 回呼ぶ"
+    "+Close()": "error — 全 Sink をフラッシュして閉じる。Run() の後に main が 1 回呼ぶ"
     "-sinkFor(path)": "(*Sink, error) — レジストリを引き、無ければ O_APPEND で開いて登録。\"\" なら nil（破棄）"
     "-newProgramGroup(p, name)": "(*ProgramGroup, error) — sinkFor で引いた Sink を Process に渡す"
-    "+Run(logger)": "シグナルを張り autostart を起動。shutdown 後に全プロセスが終端状態になるまでループ"
-    "-start(p)": "gen++ → STARTING → Start()（失敗なら startFailed）→ msg=spawn → watcher と starttime タイマーを張る"
-    "-startFailed(p, how)": "how は死に方の属性。BACKOFF に落とし、retries × 500ms 後に再起動。startretries を超えたら FATAL"
+    "+Run(logger)": "シグナルの受信を設定し、autostart を起動。shutdown 後に全プロセスが終端状態になるまでループ"
+    "-start(p)": "gen++ → STARTING → Start()（失敗なら startFailed）→ msg=spawn → watcher を起動し、starttime タイマーを設定する"
+    "-startFailed(p, how)": "how は死に方の属性。BACKOFF に移し、retries × 500ms 後に再起動。startretries を超えたら FATAL"
     "-stop(p)": "STARTING / RUNNING → STOPPING（stopsignal → stoptime → SIGKILL）。BACKOFF → STOPPED"
     "-sendSignal(p, sig)": "kill(-pid, sig)。プロセスグループ宛。失敗したら msg=signal_error"
     "-to(lvl, p, next, attrs...)": "状態を書き換え、msg=transition を 1 行書く"
@@ -229,29 +229,29 @@ controller: "internal/controller" {
     -id: string
     -gen: uint64
     -ps: "*os.ProcessState"
-    "-err: error  // wait 自体の失敗（*exec.ExitError は剥がす）"
-    "発生源: start() が張る watcher goroutine（Start() が返す wait() から）"
+    "-err: error  // wait 自体の失敗（*exec.ExitError は取り除く）"
+    "発生源: start() が起動する watcher goroutine（Start() が返す wait() から）"
   }
 
   evStartTimeElapsed: {
     shape: class
     -id: string
     -gen: uint64
-    "発生源: time.AfterFunc（start() が張る）"
+    "発生源: time.AfterFunc（start() が設定する）"
   }
 
   evStopTimeout: {
     shape: class
     -id: string
     -gen: uint64
-    "発生源: time.AfterFunc（stop() が stoptime 秒で張る）"
+    "発生源: time.AfterFunc（stop() が stoptime 秒で設定する）"
   }
 
   evBackoffElapsed: {
     shape: class
     -id: string
     -gen: uint64
-    "発生源: time.AfterFunc（startFailed() が retries × 500ms で張る）"
+    "発生源: time.AfterFunc（startFailed() が retries × 500ms で設定する）"
   }
 
   evStatusQuery: {
@@ -264,7 +264,7 @@ controller: "internal/controller" {
   evSignal: {
     shape: class
     -sig: syscall.Signal
-    "発生源: Run() が張るシグナル変換 goroutine（SIGINT / SIGTERM / SIGHUP）。shutdown か無視かはループが決める"
+    "発生源: Run() が起動するシグナル変換 goroutine（SIGINT / SIGTERM / SIGHUP）。shutdown か無視かはループが決める"
   }
 }
 
@@ -345,7 +345,7 @@ config.Command -> config.EnvString: "要素ごとに Decode して展開する" 
 config.入口 -> config.Config: "デコードして返す"
 
 cmd.main -> config.入口: "config.Load(*cfgPath)"
-cmd.main -> controller.Controller: "Config を渡して組み立て、Run() を回す" {
+cmd.main -> controller.Controller: "Config を渡して組み立て、Run() を実行する" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
@@ -367,7 +367,7 @@ controller.ProgramGroup -> process.Process: "procs 1..*（numprocs 個。寿命:
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
-controller.Controller -> process.Sink: "sinks（宛先パスごとに 1 枚。寿命: プロセス終了まで。終了時に Close）" {
+controller.Controller -> process.Sink: "sinks（宛先パスごとに 1 つ。寿命: taskmasterd の終了まで。終了時に Close）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
@@ -400,12 +400,12 @@ controller.Controller -> イベント: "events chan event で受ける（状態�
 controller.Controller -> 標準ライブラリ.Logger: "logger（main から借りる。遷移とループ内の出来事を書く）" {
   style.stroke-dash: 3
 }
-process.Process -> イベント.evExited: "start() が張った watcher が wait() の結果を載せて送る" {
+process.Process -> イベント.evExited: "start() が起動した watcher が wait() の結果を載せて送る" {
   style.stroke-dash: 3
 }
 イベント.evExited -> 標準ライブラリ.ProcessState: ps
 記録.Status -> process.State: State
-process.Process -> process.pump: "Start() ごとに 2 本起こす（持たない。誰も待たない。寿命: パイプの EOF まで）" {
+process.Process -> process.pump: "Start() ごとに 2 本起動する（持たない。終了は誰も待たない。寿命: パイプの EOF まで）" {
   style.stroke-dash: 3
 }
 process.pump -> process.Sink: "書き込む（素のバイト列）" {
