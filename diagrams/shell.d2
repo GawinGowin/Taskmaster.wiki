@@ -56,7 +56,7 @@ controller: "Controller" {
   }
   loop: "Run() のループ\n状態を書き換える唯一の場所\n名前・index・状態の検査（意味の段）"
   stop: "stop(p, by)\nstopsignal を kill(-pid) で送る"
-  done: "done\n（Run() を抜けるときに close）" {
+  done: "done chan struct{}\n（Run() を抜けるときに close）" {
     class: planned
   }
 
@@ -84,10 +84,10 @@ tty -> sig: "SIGINT\nReadline() の外で Ctrl-C" {
 sig -> controller.events: "evSignal"
 
 # --- 要求と応答
-shell.syntax -> controller.events: "要求{cmd, targets, reply}\n送るときも <-done を一緒に見る" {
+shell.syntax -> controller.events: "要求{cmd, targets, reply}\nシェルは chan<- event として持つ\n送るときも <-done を一緒に見る" {
   class: planned-edge
 }
-controller.loop -> shell.syntax: "reply ← 結果（コピー）\n待つときも <-done を一緒に見る" {
+controller.loop -> shell.syntax: "reply ← 結果（コピー）\nシェルは <-chan として持つ\n待つときも <-done を一緒に見る" {
   class: planned-edge
 }
 
@@ -98,7 +98,7 @@ controller.loop -> controller.done: "close" {
 controller.done -> owner: "<-done" {
   class: planned-edge
 }
-owner -> shell.rl: "rl.Close()\nReadline() が io.EOF で返る・raw を戻す" {
+owner -> shell.rl: "rl.Close()\nselect の外にいる Readline() を起こす\nio.EOF で返る・raw を戻す" {
   class: planned-edge
 }
 
