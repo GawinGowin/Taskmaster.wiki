@@ -1,0 +1,107 @@
+# 制御シェルの配線。誰が何を持ち、どの channel で繋がるか。
+# 実線 = 実装済み、破線・グレー = 未実装（設計だけ決まっている）。
+# 再生成: d2 diagrams/shell.d2 diagrams/shell.svg
+#         d2 diagrams/shell.d2 diagrams/shell.png
+
+vars: {
+  d2-config: {
+    layout-engine: dagre
+  }
+}
+
+direction: down
+
+classes: {
+  planned: {
+    style: {
+      stroke-dash: 3
+      stroke: "#888888"
+      font-color: "#888888"
+      opacity: 0.6
+    }
+  }
+  planned-edge: {
+    style: {
+      stroke-dash: 3
+      stroke: "#888888"
+      font-color: "#888888"
+    }
+  }
+}
+
+tty: "端末\n（フォアグラウンドのプロセスグループ）" {
+  shape: rectangle
+}
+
+shell: "シェル goroutine（未実装）" {
+  class: planned
+  direction: down
+
+  rl: "readline.Instance\nReadline() / Stdout() / Close()"
+  lex: "字句\nstrings.Fields → argv"
+  syntax: "構文（純関数）\nargv[0] をディスパッチ表で引く\n対象を name / name:index / all に分ける"
+  table: "ディスパッチ表\n名前 → ハンドラ\n（補完の木もここから作る）"
+
+  rl -> lex: "1 行" {class: planned-edge}
+  lex -> syntax: "argv（空なら戻る）" {class: planned-edge}
+  table -> syntax: "引く" {class: planned-edge}
+  table -> rl: "補完の木" {class: planned-edge}
+}
+
+sig: "シグナル変換 goroutine\nsignal.Notify(INT, TERM, HUP)"
+
+controller: "Controller" {
+  events: "events chan event\n（バッファ 64）" {
+    shape: queue
+  }
+  loop: "Run() のループ\n状態を書き換える唯一の場所\n名前・index・状態の検査（意味の段）"
+  stop: "stop(p, by)\nstopsignal を kill(-pid) で送る"
+  done: "done\n（Run() を抜けるときに close）" {
+    class: planned
+  }
+
+  events -> loop
+  loop -> stop
+}
+
+owner: "rl を作った側\n（main か、シェルの中の見張り goroutine）" {
+  class: planned
+}
+
+children: "子プロセス\n（それぞれ別のプロセスグループ）"
+
+logfile: "-l のファイル\n（イベントログ）" {
+  shape: page
+}
+
+# --- 入力
+tty -> shell.rl: "キー入力（raw の間は Ctrl-C も 1 バイト）" {
+  class: planned-edge
+}
+tty -> sig: "SIGINT\nReadline() の外で Ctrl-C" {
+  style.stroke-dash: 3
+}
+sig -> controller.events: "evSignal"
+
+# --- 要求と応答
+shell.syntax -> controller.events: "要求{cmd, targets, reply}\n送るときも <-done を一緒に見る" {
+  class: planned-edge
+}
+controller.loop -> shell.syntax: "reply ← 結果（コピー）\n待つときも <-done を一緒に見る" {
+  class: planned-edge
+}
+
+# --- 終了
+controller.loop -> controller.done: "close" {
+  class: planned-edge
+}
+controller.done -> owner: "<-done" {
+  class: planned-edge
+}
+owner -> shell.rl: "rl.Close()\nReadline() が io.EOF で返る・raw を戻す" {
+  class: planned-edge
+}
+
+# --- 子と記録
+controller.stop -> children: "stopsignal（by=shutdown / shell）"
+controller.loop -> logfile: "msg=transition など"
