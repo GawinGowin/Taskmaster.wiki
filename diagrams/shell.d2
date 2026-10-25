@@ -64,7 +64,11 @@ controller: "Controller" {
   loop -> stop
 }
 
-owner: "rl を作った側\n（main か、シェルの中の見張り goroutine）" {
+owner: "シェルの中の見張り goroutine\n（RunShell が rl を作った直後に立てる）" {
+  class: planned
+}
+
+main: "main\nRun() を呼び、返ったら <-exited で\nシェルが抜けきるのを待つ" {
   class: planned
 }
 
@@ -96,6 +100,9 @@ controller.loop -> controller.done: "close" {
   class: planned-edge
 }
 controller.done -> owner: "<-done" {
+  class: planned-edge
+}
+shell -> main: "close(exited)\nRunShell が return するとき" {
   class: planned-edge
 }
 owner -> shell.rl: "rl.Close()\nselect の外にいる Readline() を起こす\nio.EOF で返る・raw を戻す" {
