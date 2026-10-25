@@ -102,6 +102,11 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     -state: State
     "-gen: uint64  // 何回目の起動か"
     "-retries: int  // 起動失敗の連続回数。RUNNING か FATAL で 0 に戻る"
+    "-since: time.Time  // 今の状態に入った時刻。to() が記録する"
+    "-started: time.Time  // 直近に Start() が成功した時刻"
+    "-deadline: time.Time  // 次にタイマーで起きることの時刻。to() が消し、タイマーを設定した側が入れ直す"
+    "-lastExit: Exit  // 直近の終わり方"
+    "-restartPending: bool  // STOPPED に入ったら起動する。restart と STOPPING 中の start が立て、stop と shutdown が外す"
     "+New(p, name, index, stdout, stderr)": "(*Process, error)"
     "+Start()": "(wait func() (*os.ProcessState, error), error) — 宛先があれば os.Pipe() を作り、cmd.Start() の後に書き端を閉じて pump を起動する"
     "+Pid()": int
@@ -114,6 +119,7 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     "+NextRetries()": "int — startFailed() 以外からは呼ばない"
     "+ResetRetries()": int
     "+Spec()": config.Program
+    "+Status()": "Status — 値だけのコピー。snapshot() から呼ぶ"
   }
 
   関数: "パッケージ関数" {
@@ -216,8 +222,26 @@ controller: "internal/controller" {
     +ID: "string  // name:index"
     +State: State
     +Gen: uint64
-    "+Pid / Uptime / Retries / LastExit": "名前は未決"
-    "※ 生の状態ではなくコピー。共有すると -race に出る。作るのは Controller.snapshot()"
+    "+Pid: int  // STARTING / RUNNING / STOPPING のときだけ。ほかは 0"
+    "+Since: time.Time  // 今の状態に入った時刻"
+    "+Started: time.Time  // uptime の起点"
+    "+Deadline: time.Time  // RUNNING になる／再起動する／SIGKILL を送る時刻。無ければゼロ値"
+    +Retries: int
+    +StartRetries: int
+    +LastExit: Exit
+    +RestartPending: bool
+    "※ ポインタ・スライス・map・channel・interface を持たない。代入 1 回でコピーになる。作るのは Controller.snapshot()"
+  }
+
+  Exit: "Exit — 1 回の終わり方" {
+    shape: class
+
+    "+At: time.Time  // watcher が wait() から戻った直後の時刻"
+    "+Ran: time.Duration  // Started から At まで。起動できなかったときは 0"
+    "+Code: int  // 終了コード"
+    "+Signal: syscall.Signal  // シグナル死のときだけ 0 以外"
+    "+Err: string  // 起動失敗・wait 失敗のエラー文。error にしない（中身がポインタになりうる）"
+    "+Expected: bool  // exitcodes に載った終了コードか"
   }
 }
 
@@ -254,10 +278,12 @@ controller: "internal/controller" {
     "発生源: time.AfterFunc（startFailed() が retries × 500ms で設定する）"
   }
 
-  evStatusQuery: {
+  evRequest: {
     shape: class
-    -reply: "chan []Status"
-    "発生源: シェル（readline の goroutine）"
+    -cmd: "Command  // status / start / stop / restart / reload / quit"
+    "-targets: []string  // 構文解析済みの引数。送ったあとシェルは触らない"
+    -reply: "chan<- []result  // 対象ごとに target・Status のコピー・err"
+    "発生源: シェル（readline の goroutine）。help は送らない"
     "※ 片道ではなく要求/応答"
   }
 
@@ -405,6 +431,7 @@ process.Process -> イベント.evExited: "start() が起動した watcher が w
 }
 イベント.evExited -> 標準ライブラリ.ProcessState: ps
 記録.Status -> process.State: State
+記録.Status -> 記録.Exit: LastExit
 process.Process -> process.pump: "Start() ごとに 2 本起動する（持たない。終了は誰も待たない。寿命: パイプの EOF まで）" {
   style.stroke-dash: 3
 }
@@ -420,7 +447,7 @@ controller.Controller -> process.view: "view（全体で 1 つ）" {
 controller.Controller -> 記録.Status: "snapshot() が作るコピー" {
   style.stroke-dash: 3
 }
-イベント.evStatusQuery -> 記録.Status: "reply chan []Status" {
+イベント.evRequest -> 記録.Status: "reply chan<- []result（result が Status のコピーを持つ）" {
   style.stroke-dash: 3
 }
 process.pump -> process.view: "書き込む（name:index/pid を付ける。宛先の型は未決）" {

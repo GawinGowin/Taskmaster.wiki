@@ -80,7 +80,7 @@ YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、そ�
 
 `Controller` は `events chan event` でだけ外部とつながる。`event` は `isEvent()` を持つだけの封印 interface で、
 イベントは値を運ぶだけで振る舞いを持たない
-（`evStatusQuery` だけは応答用の channel を同梱するので、片道ではなく要求/応答になる）。
+（シェルが送る `evRequest` だけは応答用の channel を同梱するので、片道ではなく要求/応答になる）。
 
 発生源は 4 系統で、どれも状態を読み書きしない。
 
@@ -89,7 +89,7 @@ YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、そ�
 | watcher goroutine（1 プロセスに 1 本、`Start()` が返す `wait()` を 1 回呼ぶだけ） | `evExited` |
 | `time.AfterFunc`（ランタイムが専用の goroutine で呼ぶ） | `evStartTimeElapsed` / `evStopTimeout` / `evBackoffElapsed` |
 | シグナル変換 goroutine（`Run()` が起動する） | `evSignal`（INT / TERM / HUP。reload の合図もここで受ける） |
-| シェル（readline の goroutine） | コマンド / `evStatusQuery` |
+| シェル（readline の goroutine） | `evRequest`（`help` 以外のコマンド） |
 
 watcher と starttime のタイマーは `start()`、backoff のタイマーは `startFailed()`、stoptime のタイマーは `stop()` の中で作る
 （シグナル変換 goroutine は `Run()` が起動する）。届く順は保証されず、届くまでにプロセスが
@@ -99,14 +99,15 @@ watcher と starttime のタイマーは `start()`、backoff のタイマーは 
 
 - `Status` は `status` 表示用のスナップショット。`kubectl get pods` の 1 行に近い。
   生の状態ではなくコピーを応答用の channel で渡す（共有すると `-race` に出る）。
-  作るのは `Controller` の `snapshot()`
+  作るのは `Controller` の `snapshot()` で、`Process.Status()` を呼んで並べる
+- `Status` と、直近の終わり方を表す `Exit` は、ポインタ・スライス・map・channel・interface を持たない。代入 1 回でループと共有する部分の無いコピーになる。
+  フィールドの意味と、`status` の説明欄への対応は[シェルのコマンドと出力](Shell-Commands#スナップショットprocessstatus)
 - 状態遷移の記録は型を持たない。`to()` が `Controller` の `*slog.Logger` に属性を渡して `msg=transition` を 1 行書く。
   イベントログの行が、そのままテストの検証材料になる。書き出し先は `-l` のファイル（[イベントログ](Event-Log)）
 
 ## この図に無いもの
 
-制御シェル（readline とコマンド。配線は[制御シェル](Control-Shell)）と、設定の動的リロードの差分計算は載せていない。umask の踏み台（`IsSpawned` / `RunSpawn`）は型ではなく関数なので載せていない。名前が決まっていないので置いていないものもある（reload とシェルコマンドのイベント）。
-`Status` の pid / uptime / 再起動回数 / 直近の終了コードは、名前が未決のまま図に載せている。
+制御シェル（readline とコマンド。配線は[制御シェル](Control-Shell)）と、設定の動的リロードの差分計算は載せていない。umask の踏み台（`IsSpawned` / `RunSpawn`）は型ではなく関数なので載せていない。名前が決まっていないので置いていないものもある（reload の差分の型）。
 
 ## 図の再生成
 

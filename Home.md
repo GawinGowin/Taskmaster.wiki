@@ -12,6 +12,7 @@
 > - [クラス図](Class-Diagram)
 > - [出力の多重化](Output-Multiplexing)（pipe・pump・Sink・view）
 > - [制御シェル](Control-Shell)（readline・コマンドの解析・終了の合流）
+> - [シェルのコマンドと出力](Shell-Commands)（`status` の列と説明欄・`help`・エラーの文面・スナップショット）
 > - [本家 supervisord と意図的に違えるところ](Differences-From-Supervisord)
 > - [検証シナリオ](Test-Scenarios)（`configs/taskmasterd.yaml` と `scripts/test.sh`）
 > - [イベントログ](Event-Log)（`-l` のファイルに何が 1 行ずつ出るか）

@@ -8,16 +8,17 @@ taskmasterd が子プロセス 1 つをどう扱うか。状態は 7 つで、�
 ```mermaid
 stateDiagram-v2
     [*] --> STOPPED
-    STOPPED --> STARTING: autostart（起動時）
+    STOPPED --> STARTING: autostart（起動時）／シェルの start
     STARTING --> RUNNING: starttime 秒動き続けた
     STARTING --> BACKOFF: その前に死んだ／exec に失敗した（起動失敗）
     BACKOFF --> STARTING: 待ち時間が過ぎた
     BACKOFF --> FATAL: 失敗が startretries 回を超えた
-    BACKOFF --> STOPPED: shutdown（再試行の取り消し）
+    BACKOFF --> STOPPED: shutdown／シェルの stop（再試行の取り消し）
     RUNNING --> EXITED: 死んだ
-    EXITED --> STARTING: autorestart の条件に合った
-    STARTING --> STOPPING: shutdown
-    RUNNING --> STOPPING: shutdown
+    EXITED --> STARTING: autorestart の条件に合った／シェルの start
+    FATAL --> STARTING: シェルの start
+    STARTING --> STOPPING: shutdown／シェルの stop
+    RUNNING --> STOPPING: shutdown／シェルの stop
     STOPPING --> STOPPED: 死んだ（stoptime を過ぎていれば SIGKILL 後）
 ```
 
@@ -88,6 +89,16 @@ taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る�
 ループを抜けるのは shutdown のときだけ。**全 program が自然に終わっても taskmasterd は終わらず、次のシグナルを待ち続ける**。
 2 回目の `SIGINT` / `SIGTERM` は `msg=signal action=ignore reason=already_shutting_down` を書いて無視する。`SIGHUP` は shutdown ではなく
 設定の再読み込み（reload）の合図で、`msg=signal action=reload` を書いて差分を適用する（[本家と違えるところ](Differences-From-Supervisord)）。
+
+## シェルからの操作
+
+シェルの `start` / `stop` / `restart` も、上の図の遷移だけを使う。新しい状態は増やさない。
+
+- シェルからの起動は、`retries` を 0 に戻してから `start()` を呼ぶ。`retries` は自動の再試行の連続失敗を数えるもので、手で起動し直したら数え直す
+- `restart` と、`STOPPING` 中の `start` は、プロセスに予約（`restartPending`）を立てる。`STOPPED` に入った時点で予約が立っていれば、外して起動する。`stop` と shutdown は予約を外す
+- 応答は遷移を 1 つ進めた直後に返し、`RUNNING` や `STOPPED` になるまで待たない
+
+状態ごとに何をするかの表と、端末に出す文面は[シェルのコマンドと出力](Shell-Commands#start--stop--restart)。
 
 ## 遷移のログ
 

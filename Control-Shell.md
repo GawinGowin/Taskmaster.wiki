@@ -2,6 +2,7 @@
 
 taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンドの設計。
 状態を書き換えるのは `Controller` のループ 1 本だけ、という[並行モデル](Concurrency-Model)を前提にする。
+各コマンドの引数と、端末に出す文面は[シェルのコマンドと出力](Shell-Commands)にある。
 
 外部依存は [`github.com/chzyer/readline`](https://github.com/chzyer/readline) v1.5.1。
 
@@ -112,6 +113,8 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
 - 意味解析をシェル側に置かない。名前と `numprocs` は reload で変わる `Controller` の状態だから。
   構文解析は `Controller` を知らない純関数にしておき、「何を打っても落ちない」ことをテーブルテストで固定する
 - ディスパッチ表（名前 → ハンドラ）から補完の木も作る。コマンド名を 2 か所に持たない
+- `help` は構文解析で完結し、ループに送らない。文面をディスパッチ表から作れて、`Controller` の状態を読まないから
+- 構文エラーと意味のエラーの文面は[シェルのコマンドと出力](Shell-Commands#解析のエラー)にそろえる
 
 ## 要求と応答
 
@@ -133,12 +136,12 @@ sequenceDiagram
     end
 ```
 
-- 要求は解析済みの値で、応答用の channel を同梱する。`status` が返すのは状態のスナップショットのコピー（共有すると `-race` に出る）
+- 要求は解析済みの値で、応答用の channel を同梱する。応答は対象ごとの結果の列で、各結果は `process.Status` のコピーとエラーを持つ。文字列にするのはシェル（[スナップショット](Shell-Commands#スナップショットprocessstatus)）
 - シェルは送るときも応答を待つときも、`done` を一緒に見る。`Run()` から戻ったあとは誰も受け取らないので、そうしないとシェルが取り残される（[ブロックを解かないと何が起きるか](#ブロックを解かないと何が起きるか)）
 - 停止シグナルを送るのは、要求を受けたループが呼ぶ `stop()`。シェルからの停止には `by=shell` を付ける（[イベントログ](Event-Log)で予約済み）。
   停止シグナルを送るためだけのイベントは作らない
-- 未決: `stop` の応答を `STOPPING` に入った時点で返すか、`STOPPED` になってから返すか。
-  後者なら本家と同じだが、`stubborn` のように TERM を無視する program では、最大 `stoptime` 秒プロンプトが戻らない（その間の Ctrl-C は[Ctrl-C とシグナル](#ctrl-c-とシグナル)の表の 2 行目）
+- `start` / `stop` / `restart` の応答は、遷移を 1 つ進めた直後（`STARTING` / `STOPPING` に入った時点）に返す。
+  `STOPPED` まで待つと、`stubborn` のように TERM を無視する program では最大 `stoptime` 秒プロンプトが戻らず、その間の Ctrl-C は[Ctrl-C とシグナル](#ctrl-c-とシグナル)の表の 2 行目に当たる（[応答を返す時点](Shell-Commands#応答を返す時点)）
 
 ## 終了
 

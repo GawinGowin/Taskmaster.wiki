@@ -16,6 +16,10 @@
 | backoff の待ち時間 | 1 秒単位で線形（1, 2, 3 秒…） | 500 ms 単位で線形（0.5, 1, 1.5 秒…） | 線形であることは揃えた。単位は暫定 |
 | ログのローテーション | `stdout_logfile_maxbytes` / `backups` | やらない | 必須要件に無い |
 | `numprocs > 1` の出力先 | `%(process_num)02d` で 1 プロセス 1 ファイルにできる（`process_name` に含めないと設定エラー） | 設定に書いたパスを全プロセスで共有する。書くのは taskmasterd の中の 1 つの `sink` だけなので行は混ざらない（`O_APPEND`） | 本家がファイルを分けるのは、ローテーションが互いのファイルを消してしまうから。ローテーションが無いなら混ざってよい。行の識別は[出力の多重化](Output-Multiplexing)のビュー層で付ける |
+| `start` / `stop` の応答 | `RUNNING`（`startsecs` 後）／`STOPPED` になるまで待ってから返す | `STARTING` ／ `STOPPING` に入った直後に返す | 待つ間の Ctrl-C は SIGINT として届き、taskmasterd 全体が shutdown する。本家は supervisorctl だけが終わる（[応答を返す時点](Shell-Commands#応答を返す時点)） |
+| program 全体の指定 | `name:*`（`status workers` は `no such process`） | `name` | ID が常に `name:index` なので、`:` の無い引数は program を指すと決められる |
+| `status` の説明欄 | `EXITED` は時刻だけ（分まで）。`BACKOFF` / `FATAL` は `Exited too quickly` | 終了コードかシグナル、`exitcodes` との照合結果、起動からの経過。時刻は秒まで。1 行目に見出し行（`ID STATE DESCRIPTION`）を出す | イベントログの行と突き合わせられるようにする（[`status`](Shell-Commands#status)） |
+| `STOPPING` 中の `start` | 受け付けない | 予約し、`STOPPED` に入ったら起動する | `stop` の直後に `start` を打っても、`stoptime` が過ぎるまで打ち直さずに済む |
 | 出力の破棄 | 未指定は `AUTO`（ログファイルを自動生成）、`NONE` で破棄 | 未指定も空もどちらも `/dev/null` に捨てる | ローテーションをしないので、自動で作ったファイルが際限なく大きくなる `AUTO` は採れない |
 
 ## 同じにしているところ
