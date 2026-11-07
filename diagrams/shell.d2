@@ -30,7 +30,7 @@ classes: {
 
 tty: "端末\n（フォアグラウンドのプロセスグループ）"
 
-shell: "シェル goroutine（RunShell）\n入力を待ち、要求を送り、応答を待つ" {
+shell: "シェル goroutine（Shell.Run）\n入力を待ち、要求を送り、応答を待つ" {
   class: goroutine
   direction: down
 
@@ -45,7 +45,7 @@ shell: "シェル goroutine（RunShell）\n入力を待ち、要求を送り、�
   table -> rl: "補完の木"
 }
 
-watch: "クローズ用 goroutine\nRunShell が rl を作った直後に起動する\n\n<-done で待ち\ndone が閉じたら rl.Close() を呼んで終了する\n（ほかには何もしない）" {
+watch: "クローズ用 goroutine\nShell.Run() の冒頭で起動する\n\n<-done で待ち\ndone が閉じたら rl.Close() を呼んで終了する\n（ほかには何もしない）" {
   class: goroutine-box
 }
 

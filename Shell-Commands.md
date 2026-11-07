@@ -47,8 +47,14 @@
 | `foo` | `foo: unknown command (type "help")` |
 | `start` | `start: requires a target` の次に、`help start` の 1 行目（使い方）を出す |
 | `reload now` | `reload: takes no arguments` |
-| `start workers:x` / `workers:` / `:0` / `workers:-1` | `workers:x: invalid target (want <name>, <name>:<index> or all)` |
+| `start :0` | `":0": missing program name` |
+| `start workers:` | `"workers:": missing index after ':'` |
+| `start workers:x` / `workers:-1` / `workers:+1` | `"workers:x": index must be a non-negative integer` |
+| `start all:0` | `"all:0": all does not take an index` |
 | 空行、空白だけの行 | 何も出さない |
+
+- 対象の誤りは、欠けている部分ごとに文面を分ける。`invalid target` の 1 種類にまとめると、打った人が `:` の前と後ろのどちらが悪いかを自分で見比べることになる
+- 対象は `%q` で引用符に入れて出す。`workers:` の末尾の `:` のように、文面の区切りと紛れる文字が見分けられる
 
 意味解析のエラー（名前が無い、index が範囲外）はループが対象ごとに返す。ほかの対象はそのまま処理する。
 本家も同じで、`status test nosuch` は `nosuch: ERROR (no such process)` を出したうえで `test` の行も出す（実測）。本家はエラーの行を表の前に出す。
@@ -179,7 +185,7 @@ nosuch: ERROR (no such program)
 - `EXITED` に終了コードと `exitcodes` との照合結果を出すのは、本家が出さないから。本家は `exit 42` した program も `EXITED   Oct 25 11:06 PM` としか出さず（実測）、期待どおりの終了だったかを知るにはログを開く必要がある
 - `BACKOFF` と `FATAL` には、本家の `Exited too quickly (process log may have details)` の代わりに、終了コードと起動からの経過を出す。`starttime` に対してどれだけ足りなかったかが分かる
 - `FATAL` の試行回数は `startretries + 1` で計算する。`FATAL` へ遷移するとき `retries` は 0 に戻るので、`retries` からは出せない
-- `uptime` の起点は `RUNNING` に入った時刻ではなく `Start()` が成功した時刻。本家の `laststart` と同じで、`RUNNING` に入った直後の uptime は `starttime` に等しい
+- `uptime` の起点は `RUNNING` に入った時刻ではなく、`Process.Start()` が `cmd.Start()` を呼ぶ直前の時刻。本家も fork の前に `laststart` を書く（`process.py` の `spawn`）。`RUNNING` に入った直後の uptime は `starttime` に等しい
 
 ### スナップショット（`process.Status`）
 
@@ -191,9 +197,9 @@ nosuch: ERROR (no such program)
 | `ID` | `string` | `name:index` |
 | `State` | `State` | |
 | `Gen` | `uint64` | 何回目の起動か |
-| `Pid` | `int` | `STARTING` / `RUNNING` / `STOPPING` のときの pid。ほかの状態では 0 |
+| `Pid` | `int` | 直近に起動した子の pid。子が終わったあとも最後の値が残る。一度も起動していなければ 0 |
 | `Since` | `time.Time` | 今の状態に入った時刻。一度も遷移していなければゼロ値 |
-| `Started` | `time.Time` | 直近に `Start()` が成功した時刻。uptime の起点 |
+| `Started` | `time.Time` | 直近に起動を試みた時刻（`cmd.Start()` の直前）。uptime の起点 |
 | `Deadline` | `time.Time` | 次にタイマーで起きることの時刻。`STARTING` なら `RUNNING` になる時刻、`BACKOFF` なら再起動する時刻、`STOPPING` なら SIGKILL を送る時刻。それ以外の状態と、SIGKILL を送ったあとはゼロ値 |
 | `Retries` | `int` | 起動失敗の連続回数 |
 | `StartRetries` | `int` | 設定の `startretries` |
@@ -216,13 +222,14 @@ nosuch: ERROR (no such program)
 | フィールド | 書く場所 |
 |---|---|
 | `since` | `to()`。`SetState` と同じ時点で記録する |
-| `started` | `start()`。`Start()` が成功したとき |
+| `started` | `Process.Start()`。`cmd.Start()` を呼ぶ直前 |
 | `deadline` | `to()` がゼロ値に戻し、タイマーを設定した `start()` / `startFailed()` / `stop()` が入れ直す。`evStopTimeout` で SIGKILL を送ったらゼロ値に戻す |
 | `lastExit` | `evExited` を処理するとき。`Start()` が失敗したときは `start()` |
 | `restartPending` | `restart` と、`STOPPING` 中の `start` が立てる。`stop` と shutdown が外す |
 
 - 終わった時刻 `At` は、watcher goroutine が `wait()` から戻った直後に `time.Now()` で取り、`evExited` に載せる。ループが混んでいても、終了時刻と `Ran` がずれない
-- `Pid` は `Process` の `proc` から取るが、`snapshot()` が状態を見て、`STARTING` / `RUNNING` / `STOPPING` 以外では 0 にする。`proc` は終了後も前の起動の値を指したままだから
+- `Pid` は `Process` の `proc` から取った値をそのまま入れる。`proc` は終了後も前の起動の値を指したままなので、整形する関数が `State` を見て、`STARTING` / `RUNNING` / `STOPPING` のときだけ pid を出す。
+  終わった子の pid が `status` に出ると、その pid を `kill` して、OS が再利用した無関係のプロセスに当てうる
 
 ### コピーとして渡す
 

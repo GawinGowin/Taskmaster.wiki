@@ -5,7 +5,7 @@ taskmasterd の中で goroutine がどう分かれ、状態をどう守ってい
 ## 単一ライター
 
 状態（`Process` の `state` / `gen` / `retries`）を書き換えるのは **`Controller.Run()` のループ 1 本だけ**。mutex は使わない。
-ほかの goroutine は「起きたこと」を `events chan event` に送るだけで、状態の読み書きはしない。
+ほかの goroutine は「起きたこと」か、シェルからの要求を `events chan event` に送るだけで、状態の読み書きはしない。
 
 ```mermaid
 flowchart LR
@@ -14,19 +14,22 @@ flowchart LR
     T2["time.AfterFunc<br/>backoff"] -->|evBackoffElapsed| CH
     T3["time.AfterFunc<br/>stoptime"] -->|evStopTimeout| CH
     S["シグナル変換 goroutine<br/>SIGINT / SIGTERM / SIGHUP"] -->|evSignal| CH
+    SH["シェル goroutine"] -->|evRequest| CH
     CH --> L["Run() のループ<br/>状態を書き換える唯一の場所"]
     L -->|"to()"| P["Process の state<br/>msg=transition を 1 行書く"]
+    L -.->|"reply（要求ごとの channel）"| SH
 ```
 
-イベントは 5 種類。値を運ぶだけで、振る舞いは持たない（[`event.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/event.go)）。
+イベントは 6 種類。値を運ぶだけで、振る舞いは持たない（[`event.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/event.go)）。
 
 | イベント | 誰が送るか | 中身 |
 |---|---|---|
-| `evExited` | watcher goroutine | `id` / `gen` / `*os.ProcessState` / wait 自体のエラー |
+| `evExited` | watcher goroutine | `id` / `gen` / `*os.ProcessState` / wait 自体のエラー / `wait()` から戻った直後の時刻（`when`） |
 | `evStartTimeElapsed` | `start()` が設定するタイマー | `id` / `gen` |
 | `evBackoffElapsed` | `startFailed()` が設定するタイマー | `id` / `gen` |
 | `evStopTimeout` | `stop()` が設定するタイマー | `id` / `gen` |
 | `evSignal` | `Run()` が起動するシグナル変換 goroutine | 受けたシグナル（`syscall.Signal`）。shutdown か無視かはループが決める |
+| `evRequest` | シェル goroutine | 構文解析済みのコマンドと対象、応答用の channel（`reply`）。ループは応答を `reply` に 1 回だけ送る（[制御シェル](Control-Shell#要求と応答)） |
 
 ループは `id`（`name:index`）から `Process` を引く表 `byID` を持つ。`Process` は自分の親（`ProgramGroup`）を知らない。
 
@@ -65,6 +68,7 @@ case evStartTimeElapsed:
 - `/proc` の有無で生死を判定しない。ゾンビも `/proc` に残る
 - `exec.Cmd` は `wait` 関数の中にだけ置き、`Process` は `*os.Process` しか持たない（[`Start`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/process/process.go#L61-L72)）。`cmd.Wait()` が書き込む `cmd.ProcessState` をループ側から読めないようにするため（読めると `-race` に出る）
 - 0 以外の終了コードやシグナルによる終了は `*exec.ExitError` として返るが、それは「異常」ではないので取り除き、`evExited.err` には wait 自体の失敗だけを残す
+- 終了時刻は watcher が `wait()` から戻った直後に `time.Now()` で取り、`evExited.when` に載せる。ループで取ると、ループが混んでいる間の待ち時間が終了時刻に入る
 
 ## 状態遷移は 1 か所に集める
 

@@ -17,8 +17,8 @@ taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンド�
 | goroutine | すること |
 |---|---|
 | main | `Run()` のループを実行する。`Run()` から戻ったら、`<-exited` でシェル goroutine の終了を待ってから return する |
-| シェル（`RunShell`） | `Readline()` で入力を待ち、要求を `events` に送り、応答を待つ |
-| クローズ用 | `RunShell` が `rl` を作った直後に起動する。`<-done` で待ち、`done` が閉じたら `rl.Close()` を呼んで終了する |
+| シェル（`Shell.Run`） | `Readline()` で入力を待ち、要求を `events` に送り、応答を待つ |
+| クローズ用 | `Shell.Run()` の冒頭で起動する。`<-done` で待ち、`done` が閉じたら `rl.Close()` を呼んで終了する |
 
 - クローズ用 goroutine が待つのは `done` だけで、`Controller` の状態は読まない
 - [並行モデル](Concurrency-Model)の watcher goroutine（プロセスごとに `cmd.Wait()` する）とは別物
@@ -41,7 +41,7 @@ taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンド�
   `events` の `close` も、送信専用にしておけば型で禁止できる（送り手が複数いるので、誰かが閉じたあとに別の送り手が送ると panic する）
 - `done` を `chan struct{}` にして `close` で知らせるのは、待つ側が複数あるから。値を 1 回送るだけでは 1 か所しか受け取れない。
   閉じた channel からは、何か所から何回読んでもすぐに戻る。運ぶ値も無いので、要素の型はサイズ 0 の `struct{}` にする
-- ほかに、シェルから `main` へ向かう `exited`（`chan struct{}`）がある。`RunShell` が return するときに閉じる。
+- ほかに、シェルから `main` へ向かう `exited`（`chan struct{}`）がある。`Shell.Run()` が return するときに閉じる。
   `done` が「止まれ」の合図なら、`exited` は「止まった」の報告。ループとはつながらないので上の表には入れていない（[`main` はシェルを join する](#main-はシェルを-join-する)）
 
 ### シェルがブロックする 3 か所と、その解除
@@ -63,8 +63,10 @@ taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンド�
   `rl.Close()` は、`done` の合図を readline に伝える役目を持つ
 - `Run()` は `rl` を知らない。`Run()` がするのは `done` を閉じるところまでで、誰が `done` を見ているかは知らなくてよい。
   `rl` を `Controller` に渡すと、ループが readline に依存し、端末なしで `Run()` を動かすテストも書きにくくなる
-- クローズ用 goroutine は `RunShell` が `rl` を作った直後に起動する。`rl` を作った関数の中で閉じるので、`rl` がシェルの外に出ない。
-  `main` が `Run()` のあとに `rl.Close()` を呼ぶ案は採らない。`main` が `rl`（か、それを持つ型）を持つことになるから
+- `rl` は `NewShell` が作り、`Shell` の非公開フィールドに入れる。`main` は `*Shell` を持つが `rl` には触れず、`rl.Close()` を呼ぶのは `Shell` の中だけ。
+  `main` が `Run()` のあとに `rl.Close()` を呼ぶ案は採らない。`main` が `rl` に触れる経路が要るから
+- `NewShell` を `Shell.Run()` と分けて `main` で先に呼ぶのは、readline の初期化が失敗しうるから。`controller.New` のあと `Run()` の前に呼べば、autostart で子を起動する前にエラーで終われる
+- クローズ用 goroutine は `Shell.Run()` の冒頭で起動する。`Shell.Run()` を始める前に `done` が閉じていても、閉じた channel からの受信はすぐ戻るので、最初の `Readline()` が `io.EOF` を返す
 
 ### ブロックを解かないと何が起きるか
 
@@ -102,12 +104,13 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
 | 段階 | どこで | すること | 失敗したら |
 |---|---|---|---|
 | 字句解析 | シェル | `strings.Fields(line)` で argv に分ける。空ならプロンプトに戻る | — |
-| 構文解析 | シェル（純関数） | `argv[0]` をディスパッチ表で引き、引数の数を確かめ、対象を `name` / `name:index` / `all` に分ける（`strings.Cut` と `strconv.Atoi`） | エラーを出してプロンプトに戻る。ループには送らない |
+| 構文解析 | シェル（純関数） | `argv[0]` をディスパッチ表で引き、引数の数を確かめ、対象を `name` / `name:index` / `all` に分ける（`strings.Cut` で分け、index は 1 バイトずつ `0`〜`9` かを見る） | エラーを出してプロンプトに戻る。ループには送らない |
 | 意味解析 | ループ | その名前があるか、index が `numprocs` の範囲内か、今の状態で受け付けるか | 応答でエラーを返す |
 
 - 引用符は解釈しない。引数に空白が入ることは無いから。
   program 名は設定を読む時点で英数字と `_` `.` `-` に限られ（[`validateProgramNames`](https://github.com/GawinGowin/Taskmaster/blob/4a421ab/internal/config/load.go#L13-L35)）、
   `:` を含まないので `name:index` の区切りも曖昧にならない。先頭の `-` も拒否するので、引数がオプションに見えることもない
+- index の検査に `strconv.Atoi` は使わない。`Atoi` は `+1` と `-1` も受け付けるので、`workers:+1` が `workers:1` として通ってしまう
 - `flag` パッケージは使わない。オプションを持つコマンドが無いから。
   既定の `ExitOnError` のまま使うと、不正な 1 行で taskmasterd ごと `os.Exit(2)` する
 - 意味解析をシェル側に置かない。名前と `numprocs` は reload で変わる `Controller` の状態だから。

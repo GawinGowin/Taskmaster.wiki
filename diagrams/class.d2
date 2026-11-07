@@ -103,7 +103,7 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     "-gen: uint64  // 何回目の起動か"
     "-retries: int  // 起動失敗の連続回数。RUNNING か FATAL で 0 に戻る"
     "-since: time.Time  // 今の状態に入った時刻。to() が記録する"
-    "-started: time.Time  // 直近に Start() が成功した時刻"
+    "-started: time.Time  // 直近に起動を試みた時刻。Start() が cmd.Start() の直前に記録する"
     "-deadline: time.Time  // 次にタイマーで起きることの時刻。to() が消し、タイマーを設定した側が入れ直す"
     "-lastExit: Exit  // 直近の終わり方"
     "-restartPending: bool  // STOPPED に入ったら起動する。restart と STOPPING 中の start が立て、stop と shutdown が外す"
@@ -179,6 +179,8 @@ controller: "internal/controller" {
     "-groups: map[string]*ProgramGroup"
     "-order: []string  // 起動順（program 名の昇順）"
     "-events: chan event  // event は isEvent() を持つだけの封印 interface。バッファ 64"
+    "-done: chan struct{}  // Run() から戻るときに close。シェルは受信専用で受け取る"
+    "-names: atomic.Pointer  // 補完の候補（program 名と numprocs の組）。New と reload で差し替え、書き換えない"
     "-shutdown: bool"
     "-logger: *slog.Logger  // Run(logger) で受ける。書くのはこのループだけ"
     "-byID: map[string]*Process  // イベントの id から引く"
@@ -186,12 +188,16 @@ controller: "internal/controller" {
     "-view: *view  // 全体で 1 つ"
     "+New(cfg)": "(*Controller, error) — 途中で失敗したら開いた Sink を閉じる"
     "+Close()": "error — 全 Sink をフラッシュして閉じる。Run() の後に main が 1 回呼ぶ"
+    "+Events()": "chan<- event — シェルに送信専用で渡す"
+    "+Done()": "<-chan struct{} — シェルに受信専用で渡す"
+    "+Names()": "補完器が Tab のたびに呼ぶ。names を Load() するだけ"
+    "-publishNames()": "names を新しい一覧で差し替える"
     "-sinkFor(path)": "(*Sink, error) — レジストリを引き、無ければ O_APPEND で開いて登録。\"\" なら nil（破棄）"
     "-newProgramGroup(p, name)": "(*ProgramGroup, error) — sinkFor で引いた Sink を Process に渡す"
     "+Run(logger)": "シグナルの受信を設定し、autostart を起動。shutdown 後に全プロセスが終端状態になるまでループ"
     "-start(p)": "gen++ → STARTING → Start()（失敗なら startFailed）→ msg=spawn → watcher を起動し、starttime タイマーを設定する"
     "-startFailed(p, how)": "how は死に方の属性。BACKOFF に移し、retries × 500ms 後に再起動。startretries を超えたら FATAL"
-    "-stop(p)": "STARTING / RUNNING → STOPPING（stopsignal → stoptime → SIGKILL）。BACKOFF → STOPPED"
+    "-stop(p, by)": "STARTING / RUNNING → STOPPING（stopsignal → stoptime → SIGKILL）。BACKOFF → STOPPED。by は shutdown / shell / reload"
     "-sendSignal(p, sig)": "kill(-pid, sig)。プロセスグループ宛。失敗したら msg=signal_error"
     "-to(lvl, p, next, attrs...)": "状態を書き換え、msg=transition を 1 行書く"
     "-isAllTerminal()": bool
@@ -222,7 +228,7 @@ controller: "internal/controller" {
     +ID: "string  // name:index"
     +State: State
     +Gen: uint64
-    "+Pid: int  // STARTING / RUNNING / STOPPING のときだけ。ほかは 0"
+    "+Pid: int  // 直近の子の pid。終了後も残るので、表示は State を見て出し分ける"
     "+Since: time.Time  // 今の状態に入った時刻"
     "+Started: time.Time  // uptime の起点"
     "+Deadline: time.Time  // RUNNING になる／再起動する／SIGKILL を送る時刻。無ければゼロ値"
@@ -254,6 +260,7 @@ controller: "internal/controller" {
     -gen: uint64
     -ps: "*os.ProcessState"
     "-err: error  // wait 自体の失敗（*exec.ExitError は取り除く）"
+    "-when: time.Time  // watcher が wait() から戻った直後の時刻"
     "発生源: start() が起動する watcher goroutine（Start() が返す wait() から）"
   }
 
@@ -302,7 +309,7 @@ cmd: "cmd/taskmasterd — 実行ファイル" {
     "-cfgPath: *string  // -c（既定 taskmasterd.yaml）"
     "-logPath: *string  // -l（既定 taskmasterd.log。O_APPEND）"
     "-showVersion: *bool  // -V"
-    "-run()": "error — config.Load → ログを開く → controller.New → startup → Run → Close → exit"
+    "-run()": "error — config.Load → ログを開く → controller.New → NewShell → startup → go shell.Run() → Run → <-shell.Exited() → Close → exit"
   }
 }
 
