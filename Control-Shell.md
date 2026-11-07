@@ -112,7 +112,7 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
   既定の `ExitOnError` のまま使うと、不正な 1 行で taskmasterd ごと `os.Exit(2)` する
 - 意味解析をシェル側に置かない。名前と `numprocs` は reload で変わる `Controller` の状態だから。
   構文解析は `Controller` を知らない純関数にしておき、「何を打っても落ちない」ことをテーブルテストで固定する
-- ディスパッチ表（名前 → ハンドラ）から補完の木も作る。コマンド名を 2 か所に持たない
+- 補完器もディスパッチ表（名前 → ハンドラ）からコマンド名を引く。コマンド名を 2 か所に持たない
 - `help` は構文解析で完結し、ループに送らない。文面をディスパッチ表から作れて、`Controller` の状態を読まないから
 - 構文エラーと意味のエラーの文面は[シェルのコマンドと出力](Shell-Commands#解析のエラー)にそろえる
 
@@ -203,10 +203,54 @@ taskmasterd は 1 プロセスで両方を兼ねるので、そのまま借り�
 
 ## 補完
 
-- 木はディスパッチ表から作る。候補はコマンド名、program 名、`name:index`
-- 候補のコールバックは、Tab を押すたびに readline 内部の goroutine から同期的に呼ばれる。
-  ここから `Controller` のフィールドを直接読むと、reload で program が入れ替わるときに data race になる
-- 未決: 候補をどこから取るか。ループに問い合わせて timeout を付けるか、program の一覧が変わるたびにループがシェルへ送り込むか
+`name:` まで打ったら、その program の index を候補に出す。`db` と `front` が `numprocs: 1`、`nginx` が `numprocs: 12` のとき、Tab を押すと次のようになる。
+
+```
+taskmaster> start <Tab>
+all    db     front  nginx
+taskmaster> start ng<Tab>
+taskmaster> start nginx            ← 空白を足さない
+taskmaster> start nginx:<Tab>
+0   1   2   3   4   5   6   7   8   9   10  11
+taskmaster> start nginx:1<Tab>
+1   10  11
+taskmaster> start db<Tab>
+taskmaster> start db               ← 空白を足す
+```
+
+候補を出す段は 3 つある。どの段も、カーソルより前の部分だけを見る。
+
+| カーソルの前 | 候補 | 確定したあとに足すもの |
+|---|---|---|
+| 1 語目を打っている途中 | コマンド名 | 空白 |
+| 対象を取るコマンドのあとで、`:` を含まない語 | `all` と program 名 | `numprocs` が 2 以上なら何も足さない。1 なら空白 |
+| `name:` のあと | `0` 〜 `numprocs - 1` | 空白 |
+
+- index は 0 から始まる。ID と同じく `nginx:0` が 1 本目
+- `numprocs` が 2 以上の program 名のあとに空白を足さないのは、続けて `:` を打てるようにするため。空白を足すと、`:` を打つ前に Backspace が要る。
+  `numprocs: 1` の program は `db` と `db:0` が同じプロセスを指すので、空白を足して次の引数に進める
+- `reload` / `quit` のように対象を取らないコマンドのあとでは、候補を出さない。どのコマンドが対象を取るかはディスパッチ表から引く
+
+### readline の `PrefixCompleter` は使わない
+
+補完器は、readline の `AutoCompleter`（`Do(line []rune, pos int) ([][]rune, int)`）を自前で実装する。`PrefixCompleter` では次の 2 つができないから。
+
+- `PcItem` と `PcItemDynamic` は、候補の末尾に必ず空白を足す（[complete_helper.go#L66-L72](https://github.com/chzyer/readline/blob/v1.5.1/complete_helper.go#L66-L72)、[#L86-L87](https://github.com/chzyer/readline/blob/v1.5.1/complete_helper.go#L86-L87)）。`nginx` のあとに空白が入る
+- `PrefixCompleter` は語を空白でしか区切らないので、`nginx:` の続きを候補にするには `nginx:0` 〜 `nginx:11` を丸ごと返すことになる。
+  readline は候補を「打った部分 + 候補の残り」で表示するので（[complete.go#L201](https://github.com/chzyer/readline/blob/v1.5.1/complete.go#L201)、[#L222-L223](https://github.com/chzyer/readline/blob/v1.5.1/complete.go#L222-L223)）、80 桁の端末では `nginx:0    nginx:1 …` が 2 行に並ぶ
+
+`Do` が返す 2 つ目の値は、「候補と共通の、すでに打った部分の長さ」。`nginx:` のあとでは、`:` より後ろだけを語と見なして返す。
+`nginx:` まで打った時点なら長さ 0 と `0` 〜 `11` を返し、`nginx:1` なら長さ 1 と `""` `0` `1`（`1` `10` `11` の残り）を返す。こうすると readline は `:` の後ろだけを表示し、選んだ候補をカーソルの位置に書き足す。
+上の例の表示は、この形で書いた試作を疑似端末で動かして取ったもの。
+
+### 候補の元
+
+- 補完器は、Tab を押すたびに readline 内部の goroutine から同期的に呼ばれる。
+  ここから `Controller` のフィールドを直接読むと、reload で program が入れ替わるとき data race になる
+- ループは program 名と `numprocs` の組の一覧を作り、`atomic.Pointer` に入れて公開する。作り直すのは `New` と reload のときだけ。
+  公開した一覧は書き換えず、変わるときは新しい一覧を作ってポインタごと差し替える。補完器は `Load()` した一覧を読むだけなので、ロックが要らない
+- 候補に状態は使わない（`start` のあとに `STOPPED` のプロセスだけを出す、などはしない）。状態は 1 秒に何回も変わるので、`atomic.Pointer` で公開するには向かない
+- `numprocs` が端末の 1 画面に収まらないほど大きいと、候補が画面からあふれる。readline には bash の `Display all 100 possibilities?` に当たる確認が無い。試したのは `numprocs: 12` まで
 
 ## 図の再生成
 
