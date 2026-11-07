@@ -93,7 +93,7 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
   シェルから終了するとき（`quit` / Ctrl-D）も、要求として `events` に送れば「shutdown → `Run()` から戻る → `done` を閉じる」の 1 本に合流するので、`Run()` の終了を監視する goroutine も要らない
 - `exited` が閉じていれば、端末は raw mode から戻っている。`Readline()` の中で呼ばれる `Operation.Runes()` は、`EnterRawMode()` の直後に `defer ExitRawMode()` を置いているから
   （[operation.go#L382-L383](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L382-L383)）。`Readline()` から戻った時点で raw mode は解けている
-- クローズ用 goroutine の `rl.Close()` は、端末から読んでいる最中に呼ぶと戻らない（[readline #217](https://github.com/chzyer/readline/issues/217)、pty で再現）。
+- クローズ用 goroutine の `rl.Close()` は、端末から読んでいる最中に呼ぶと戻らない（`chzyer/readline` の issue 217「`(*Instance).Close()` hangs if there is a concurrent `(*Instance).ReadLine` call」。pty で再現）。
   `Readline()` は戻るが、`rl.Close()` の中の `Terminal.Close()` が `wg.Wait()`（[terminal.go#L228](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L228)）で、端末を読む goroutine の終了を待ち続ける。
   その goroutine は stdin の `Read` で止まっていて、次のキー入力まで戻らない。
   readline は stdin を `CancelableStdin` の上から `FillableStdin` で包んでおり、`FillableStdin.Close()`（[std.go#L194-L197](https://github.com/chzyer/readline/blob/v1.5.1/std.go#L194-L197)）が中の `CancelableStdin` を閉じないから

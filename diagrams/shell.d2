@@ -94,7 +94,7 @@ main.loop -> shell.syntax: "reply ← 結果（コピー）\nシェル側の型�
 # --- 終了
 main.loop -> done: "close"
 done -> watch: "<-done"
-watch -> shell.rl: "rl.Close()\nselect の外でブロックしている Readline() を戻らせる\nio.EOF が返り、raw mode が解ける\n（rl.Close() 自体は wg.Wait() で止まったまま。readline #217）"
+watch -> shell.rl: "rl.Close()\nselect の外でブロックしている Readline() を戻らせる\nio.EOF が返り、raw mode が解ける\n（rl.Close() 自体は wg.Wait() で止まったまま。readline の issue 217）"
 shell -> exited: "close"
 exited -> main.join: "<-exited"
 
