@@ -93,9 +93,14 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
   シェルから終了するとき（`quit` / Ctrl-D）も、要求として `events` に送れば「shutdown → `Run()` から戻る → `done` を閉じる」の 1 本に合流するので、`Run()` の終了を監視する goroutine も要らない
 - `exited` が閉じていれば、端末は raw mode から戻っている。`Readline()` の中で呼ばれる `Operation.Runes()` は、`EnterRawMode()` の直後に `defer ExitRawMode()` を置いているから
   （[operation.go#L382-L383](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L382-L383)）。`Readline()` から戻った時点で raw mode は解けている
-- `rl.Close()` はクローズ用 goroutine とシェルの `defer` の両方から呼ばれうるが、2 回呼んでも害は無い。
-  `Terminal.Close()` と `CancelableStdin.Close()` は atomic のフラグを見て 2 回目は何もせずに戻り、`Operation.Close()` は `select` の `default` でブロックしない
-- `main` が return する時点でクローズ用 goroutine がまだ `rl.Close()` の途中でも、raw mode はもう解けているので害は無い
+- クローズ用 goroutine の `rl.Close()` は、端末から読んでいる最中に呼ぶと戻らない（[readline #217](https://github.com/chzyer/readline/issues/217)、pty で再現）。
+  `Readline()` は戻るが、`rl.Close()` の中の `Terminal.Close()` が `wg.Wait()`（[terminal.go#L228](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L228)）で、端末を読む goroutine の終了を待ち続ける。
+  その goroutine は stdin の `Read` で止まっていて、次のキー入力まで戻らない。
+  readline は stdin を `CancelableStdin` の上から `FillableStdin` で包んでおり、`FillableStdin.Close()`（[std.go#L194-L197](https://github.com/chzyer/readline/blob/v1.5.1/std.go#L194-L197)）が中の `CancelableStdin` を閉じないから
+- そのため `main` はクローズ用 goroutine を待たない。待つのはシェル goroutine の `exited` だけ。クローズ用 goroutine は `rl.Close()` の中で止まったまま、プロセスの終了とともに消える。
+  pty の上で `configs/minimal.yaml` を動かし、SIGTERM を送ると 0.03 秒で終了コード 0 で終わった
+- `rl.Close()` はシェルの `defer` からも呼ばれるが、2 回目はすぐに戻る。`Terminal.Close()` は最初の呼び出しの冒頭で atomic のフラグを立てているので、1 回目が `wg.Wait()` で止まっていても、2 回目は何もせずに戻る。
+  `Operation.Close()` は `select` の `default` でブロックせず、`FillableStdin.Close()` が閉じる `io.Pipe` は 2 回閉じてもよい
 - 未決: `Readline()` が `io.EOF` でも `ErrInterrupt` でもないエラーを返したとき、シェルは `quit` を送らずに終了しうる。
   そのままだと `Run()` はシェルの無いまま動き続け、`main` も `exited` を待つところまで進まない。どの出口からも `quit` を送るか、シェル無しで続けてよいとするか
 
@@ -157,18 +162,21 @@ flowchart TD
     SD["shutdown<br/>全プロセスに stop()"] --> TERM["全プロセスが終端状態<br/>Run() から戻る"]
     TERM --> DONE["close(done)"]
     DONE --> CLOSE["クローズ用 goroutine が rl.Close()"]
-    CLOSE --> EOF["Readline() が io.EOF を返す<br/>Terminal.Close() が raw mode を戻す"]
+    CLOSE --> EOF["Readline() が io.EOF を返す<br/>Readline() の defer が raw mode を戻す"]
     EOF --> EXIT["シェルは done を見て終了<br/>close(exited)"]
     EXIT --> JOIN["main が &lt;-exited から戻って return"]
 ```
 
 - `rl.Close()` はブロックしている `Readline()` を戻らせる。
   `Operation.Close()` が内部の error channel に `io.EOF` を入れ（[operation.go#L438-L442](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L438-L442)）、
-  待っていた `Readline()` がそれを返す。既定の stdin は `CancelableStdin` なので、読み込みの途中でも戻れる
+  待っていた `Readline()` がそれを返す。stdin の読み込みは止まらないが、`Readline()` は error channel を見て戻る（`rl.Close()` 自体は戻らない。[`main` はシェルを join する](#main-はシェルを-join-する)）
 - この `io.EOF` は Ctrl-D のときと同じ値だが、区別しなくてよい。EOF の分岐が `quit` 要求を送ろうとしても、`done` が閉じているので送らずに終了する
-- 「どの経路で終了しても端末を raw mode のまま残さない」は 2 段階で守る。`Readline()` は戻るときに自分で raw mode を解く（上の `Operation.Runes()` の `defer`）。
-  ブロックしたままの `Readline()` は `rl.Close()` で戻らせる。`Terminal.Close()` も最後に `ExitRawMode()` を呼ぶ（[terminal.go#L220-L230](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L220-L230)）。
-  そのうえで `main` が `exited` を待つので、どちらも済む前にプロセスが消えることは無い
+- 「どの経路で終了しても端末を raw mode のまま残さない」は、`Readline()` が戻るときの `defer ExitRawMode()`（上の `Operation.Runes()`）だけで守る。
+  ブロックしたままの `Readline()` は `rl.Close()` で戻らせ、`main` は `exited` を待つので、`defer` が実行される前にプロセスが消えることは無い。
+  `Terminal.Close()` も最後に `ExitRawMode()` を呼ぶ（[terminal.go#L220-L230](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L220-L230)）が、端末を読んでいる最中の `rl.Close()` は `wg.Wait()` で止まるので、そこまで進まない
+- `rl.Close()` が、シェル goroutine が `Readline()` を始めた直後（`EnterRawMode()` から `KickRead()` までの間）に呼ばれると、端末を読む goroutine がまだ読み始めていないので `wg.Wait()` がすぐ戻る。
+  このとき `Terminal.Close()` の `ExitRawMode()` と `Readline()` の `EnterRawMode()` が `RawMode.state` を同期なしで読み書きし、`go test -race` が報告する（3 回に 1 回）。
+  どちらの順で実行されても、最後に `Readline()` の `defer` が raw mode を戻すので、端末は元に戻る
 - 未決: stdin が端末でないとき（`< /dev/null`、`&` で起動）は最初の `Readline()` が EOF を返し、そのまま `quit` になる。それでよいか、フラグでシェルを無効にできるようにするか
 
 ## Ctrl-C とシグナル
