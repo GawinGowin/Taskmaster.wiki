@@ -78,7 +78,7 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 
 | 遷移 | level | 追加の属性 | 例 |
 |---|---|---|---|
-| `STOPPED` / `EXITED` / `BACKOFF` / `FATAL` → `STARTING` | INFO | なし | `from=EXITED to=STARTING gen=2` |
+| `STOPPED` / `EXITED` / `BACKOFF` / `FATAL` → `STARTING` | INFO | シェルからの起動なら `by` | `from=EXITED to=STARTING gen=2`、`from=FATAL to=STARTING gen=5 by=shell` |
 | `STARTING → RUNNING` | INFO | `starttime` | `starttime=3` |
 | `STARTING → BACKOFF` | **WARN** | 死に方、`retries` `startretries`、再試行するなら `delay` | `exitcode=1 retries=1 startretries=2 delay=500ms` |
 | `BACKOFF → FATAL` | **ERROR** | `retries` `startretries` | `retries=3 startretries=2` |
@@ -185,7 +185,7 @@ grep to=BACKOFF run.log                                          # 起動失敗�
 | `delay` | duration | 次の起動までの待ち時間 | `→ BACKOFF`（再試行するときだけ） |
 | `starttime` | int | 起動成功と見なした稼働秒数（設定値） | `→ RUNNING` |
 | `stopsignal` / `stoptime` | int / int | 送った停止シグナルの番号と、`SIGKILL` までの猶予秒数（設定値） | `→ STOPPING`、`kill`（`stoptime` のみ） |
-| `by` | string | 誰が止めたか。`shutdown`（taskmasterd の終了）、`shell`（制御シェルの `stop`）、`reload`（設定から消えた） | `→ STOPPING`、`BACKOFF → STOPPED` |
+| `by` | string | 誰が起動したか、誰が止めたか。`shutdown`（taskmasterd の終了）、`shell`（制御シェルの `start` / `stop` / `restart` と、`restart` の予約による起動）、`reload`（設定から消えた）。自動の起動（autostart、autorestart、backoff の再試行）には付けない | `→ STARTING`、`→ STOPPING`、`BACKOFF → STOPPED` |
 | `action` / `reason` | string | 受けたシグナルへの対応と、無視した理由 | `signal` |
 | `self` | int | taskmasterd 自身の pid | `startup`、`exit` |
 | `version` / `config` | string | taskmasterd のバージョンと設定ファイルのパス | `startup` |

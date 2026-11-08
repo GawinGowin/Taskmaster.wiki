@@ -33,6 +33,9 @@
 以下、`name` と `all` を**まとめ指定**、`name:index` を**個体指定**と呼ぶ。2 つは「何もしなかったプロセスを報告するか」が違う（[start / stop / restart](#start--stop--restart)）。
 
 - 引数は左から順にプロセスへ展開し、2 回目以降に出てきた ID は捨てる。結果の行もこの順に並ぶ。`status workers:1 workers` は `workers:1` `workers:0` `workers:2` `workers:3` の順になる。ID を持たないエラーの行は捨てず、`status nosuch nosuch` は同じエラーの行を 2 回出す。`status` だけは、エラーの行を表の後ろにまとめる（[引数を付けたとき](#引数を付けたとき)）
+- 同じ ID が個体指定とまとめ指定の両方に出てきたら、個体指定として扱う。行の位置は、その ID が最初に出てきた引数の位置のまま。
+  `healthy:0` が `RUNNING` のとき、`start healthy healthy:0` と `start healthy:0 healthy` はどちらも `healthy:0: ERROR (already RUNNING)` の 1 行になる。
+  打った順で `already <STATE>` が出たり出なかったりしないようにするため
 - 本家は `status workers` を `workers: ERROR (no such process)` で拒み、グループ全体を指すには `workers:*` と書かせる（実測）。
   本家では `process_name` の書き方しだいで `name` そのものがプロセス名になりうるので、`:` の無い引数がプロセスかグループかを決められない。
   taskmaster の ID は `numprocs: 1` でも `healthy:0` なので、`:` の無い引数は常に program を指す。`name:*` は受け付けない
@@ -272,7 +275,7 @@ nosuch: ERROR (no such program)
 - `STOPPING` 中の `start` を予約にするのは、`stop` の直後に `start` を打つと `stubborn` のような program では `stoptime` の間ずっと受け付けられないから。予約にしておけば打ち直さなくてよい
 - シェルからの起動で `retries` を 0 に戻すのは、`retries` が自動の再試行の連続失敗を数えるものだから。
   戻さないと、`BACKOFF` で 3 回失敗したところを `stop` し、あとで `start` したとき、1 回目の失敗で `startretries: 3` を超えて `FATAL` になる
-- シェルからの停止には `by=shell` を付ける（[イベントログ](Event-Log)）
+- シェルからの起動と停止には `by=shell` を付ける。予約による起動も、予約を立てたのはシェルなので `by=shell`（[イベントログ](Event-Log)）
 
 ### 応答の行
 
@@ -295,6 +298,7 @@ oneshot: nothing to start
 | 結果 | 行 |
 |---|---|
 | 起動した | `<ID>: starting (pid <pid>, gen <gen>)` |
+| 起動がその場で失敗した | `<ID>: spawn failed (<理由>), now <STATE>` |
 | 停止シグナルを送った | `<ID>: stopping (<stopsignal>, SIGKILL in <stoptime>)` |
 | 停止シグナルを送り、予約を立てた（`restart`） | `<ID>: restarting (<stopsignal>, SIGKILL in <stoptime>)` |
 | `BACKOFF` から `STOPPED` にした | `<ID>: stopped` |
@@ -303,6 +307,14 @@ oneshot: nothing to start
 | 何もしなかった（個体指定） | `<ID>: ERROR (already <STATE>)` |
 | 何もしなかった（まとめ指定） | 行を出さない |
 | まとめ指定で 1 プロセスも対象にならなかった | `<引数>: nothing to start` / `nothing to stop` |
+
+- `spawn failed` の行が出るのは、`Process.Start()` がエラーを返したとき（実行ファイルが無い、権限が無い、`workingdir` が無い）。
+  プロセスは `STARTING` を通って `BACKOFF` に入っているので、`<STATE>` は `BACKOFF`、`startretries: 0` なら `FATAL` になる。`<理由>` は `Process.Start()` のエラー文そのまま（[説明欄](#説明欄)の終わり方の「起動できなかった」と同じ）
+- `spawn failed` に `ERROR` を付けないのは、要求は実行され、プロセスはこのあと自動の再試行に入るから。`ERROR` は要求を実行しなかったときだけに使い、理由を[解析のエラー](#解析のエラー)の 4 つに限る
+- `umask` を指定した program は、踏み台の exec が成功するので、実行ファイルが無くても `starting` を返す。踏み台が exec に失敗して `exit status 127` で終わり、`BACKOFF` に入るのはそのあと。
+  起動後の失敗は応答に載らないので、`status` で見る（[応答を返す時点](#応答を返す時点)）
+- まとめ指定の引数に `nothing to <cmd>` を出すのは、その引数が展開したプロセスのどれにも、要求全体で行が出なかったときだけ。
+  `start healthy:0 healthy` で `healthy` のプロセスが `healthy:0` だけなら、`healthy:0` の行が出ているので `healthy: nothing to start` は出さない
 
 - まとめ指定で何もしなかったプロセスに行を出さないのは本家と同じ。実測では、`stop all` は `STOPPED` だった `stubborn` に触れず、止めた 2 つだけを `crash: stopped` `test: stopped` と出した。
   本家の `rpcinterface.py` は `make_allfunc` に `isRunning` / `isNotRunning` を渡し、対象を先に絞っている
@@ -372,6 +384,8 @@ start <target>...
 | 案 | 採らない理由 |
 |---|---|
 | `start` / `stop` が `RUNNING` / `STOPPED` まで待つ（本家の動作） | 待つ間の Ctrl-C で taskmasterd 全体が shutdown する（[応答を返す時点](#応答を返す時点)） |
+| 起動の失敗を `ERROR (spawn error)` で返す（本家の文面） | 要求は実行されていて、プロセスは自動の再試行に入っている。`ERROR` の理由が 5 つになり、「要求を実行しなかった」という `ERROR` の意味がぼやける |
+| 重複した ID を、最初に出てきた指定の種類で扱う | `start healthy healthy:0` と `start healthy:0 healthy` で `already <STATE>` の有無が変わる。打った人は同じものを名指ししている |
 | ループが表示用の文字列を作って返す（`reply` を `[]string` にする） | ループが表示の形と現在時刻に依存する。整形のテストにループを動かす必要が出る |
 | program ごとの集計行（`workers  3/4 RUNNING`）を出す | `numprocs` のプロセスは ID 順で隣り合うので、行を数えれば分かる。集計行と各行の 2 か所に同じ事実が出る |
 | 本家の `name:*` を受け付ける | `name` だけで program 全体を指せる。同じものを 2 通りに書けると、補完の候補も 2 倍になる |
