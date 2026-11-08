@@ -30,7 +30,7 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 
 行は `time` `level` `msg` で始まり、その後ろには `msg` ごとに決まった属性が決まった順序で並ぶ（`log/slog` の TextHandler）。
 
-- `msg` は固定の 8 語（[下の表](#msg-の語彙)）。自由文は無い
+- `msg` は固定の 9 語（[下の表](#msg-の語彙)）。自由文は無い
 - `id` は `name:index`。`numprocs: 1` でも `healthy:0`
 - シグナルは番号（`signal=9` `stopsignal=15`）。名前が要れば `kill -l 9`
 - 無い属性は出さない（`pid=0` や `err=""` は書かない）
@@ -45,6 +45,7 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 | `spawn` | INFO | `Start()` が成功した直後（`to=STARTING` の次の行）。pid ↔ `name:index` の対応の起点 | `id` `gen` `pid` |
 | `kill` | **WARN** | `stoptime` を過ぎてもまだ `STOPPING`。続けて `STOPPING → STOPPED` の `signal=9` が来る | `id` `gen` `pid` `signal=9` `stoptime` |
 | `signal` | INFO | taskmasterd 自身がシグナルを受けた（[下記](#signal-の-action)） | `signal` `action` `reason` |
+| `cmd` | INFO | シェルから shutdown の要求を受けた（[下記](#cmd-の-action)） | `cmd` `action` `reason` |
 | `signal_error` | INFO / **ERROR** | 停止シグナルか `SIGKILL` を送れなかった。相手がもういない（`err="no such process"`）なら INFO、それ以外は ERROR | `id` `gen` `pid` `signal` `err` |
 | `exit` | INFO | `Run()` から戻った。全 program が終端状態 | `self` |
 | `reload` | INFO | `SIGHUP` かシェルの `reload` で設定を読み直した | （未定） |
@@ -56,6 +57,17 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 | 初回の `SIGINT` / `SIGTERM`（`signal=2` / `signal=15`） | `shutdown` | — |
 | 2 回目以降の `SIGINT` / `SIGTERM` | `ignore` | `already_shutting_down` |
 | `SIGHUP` | `reload` | — |
+
+### cmd の action
+
+`cmd` は受けた要求の名前で、`quit` と Ctrl-D のどちらも `cmd=quit` になる。
+
+| 受けた要求 | `action` | `reason` |
+|---|---|---|
+| shutdown 中でないときの `quit` | `shutdown` | — |
+| shutdown 中の `quit`（`SIGINT` / `SIGTERM` で shutdown が始まったあと） | `ignore` | `already_shutting_down` |
+
+シグナルでも `quit` でも、shutdown を始めるのは最初の 1 回だけになる。`msg=signal action=shutdown` のあとに `quit` を入れると `msg=cmd cmd=quit action=ignore` が出る。
 
 ## 状態遷移
 

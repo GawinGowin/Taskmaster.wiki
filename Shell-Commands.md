@@ -32,7 +32,7 @@
 
 以下、`name` と `all` を**まとめ指定**、`name:index` を**個体指定**と呼ぶ。2 つは「何もしなかったプロセスを報告するか」が違う（[start / stop / restart](#start--stop--restart)）。
 
-- 引数は左から順にプロセスへ展開し、2 回目以降に出てきた ID は捨てる。結果の行もこの順に並ぶ。`status workers:1 workers` は `workers:1` `workers:0` `workers:2` `workers:3` の順になる。`status` だけは、エラーの行を表の後ろにまとめる（[引数を付けたとき](#引数を付けたとき)）
+- 引数は左から順にプロセスへ展開し、2 回目以降に出てきた ID は捨てる。結果の行もこの順に並ぶ。`status workers:1 workers` は `workers:1` `workers:0` `workers:2` `workers:3` の順になる。ID を持たないエラーの行は捨てず、`status nosuch nosuch` は同じエラーの行を 2 回出す。`status` だけは、エラーの行を表の後ろにまとめる（[引数を付けたとき](#引数を付けたとき)）
 - 本家は `status workers` を `workers: ERROR (no such process)` で拒み、グループ全体を指すには `workers:*` と書かせる（実測）。
   本家では `process_name` の書き方しだいで `name` そのものがプロセス名になりうるので、`:` の無い引数がプロセスかグループかを決められない。
   taskmaster の ID は `numprocs: 1` でも `healthy:0` なので、`:` の無い引数は常に program を指す。`name:*` は受け付けない
