@@ -33,9 +33,9 @@
 以下、`name` と `all` を**まとめ指定**、`name:index` を**個体指定**と呼ぶ。2 つは「何もしなかったプロセスを報告するか」が違う（[start / stop / restart](#start--stop--restart)）。
 
 - 引数は左から順にプロセスへ展開し、2 回目以降に出てきた ID は捨てる。結果の行もこの順に並ぶ。`status workers:1 workers` は `workers:1` `workers:0` `workers:2` `workers:3` の順になる。ID を持たないエラーの行は捨てず、`status nosuch nosuch` は同じエラーの行を 2 回出す。`status` だけは、エラーの行を表の後ろにまとめる（[引数を付けたとき](#引数を付けたとき)）
-- 同じ ID が個体指定とまとめ指定の両方に出てきたら、個体指定として扱う。行の位置は、その ID が最初に出てきた引数の位置のまま。
-  `healthy:0` が `RUNNING` のとき、`start healthy healthy:0` と `start healthy:0 healthy` はどちらも `healthy:0: ERROR (already RUNNING)` の 1 行になる。
-  打った順で `already <STATE>` が出たり出なかったりしないようにするため
+- 同じ ID が個体指定とまとめ指定の両方に出てきたら、最初に出てきたときの指定で扱い、2 回目以降は捨てる。
+  `healthy:0` が `RUNNING` のとき、`start healthy:0 healthy` は `healthy:0: ERROR (already RUNNING)` を出し、`start healthy healthy:0` は `healthy:0` の行を出さない。
+  こうすると引数を左から 1 つずつ処理し、その場でプロセスを動かせる
 - 本家は `status workers` を `workers: ERROR (no such process)` で拒み、グループ全体を指すには `workers:*` と書かせる（実測）。
   本家では `process_name` の書き方しだいで `name` そのものがプロセス名になりうるので、`:` の無い引数がプロセスかグループかを決められない。
   taskmaster の ID は `numprocs: 1` でも `healthy:0` なので、`:` の無い引数は常に program を指す。`name:*` は受け付けない
@@ -313,8 +313,8 @@ oneshot: nothing to start
 - `spawn failed` に `ERROR` を付けないのは、要求は実行され、プロセスはこのあと自動の再試行に入るから。`ERROR` は要求を実行しなかったときだけに使い、理由を[解析のエラー](#解析のエラー)の 4 つに限る
 - `umask` を指定した program は、踏み台の exec が成功するので、実行ファイルが無くても `starting` を返す。踏み台が exec に失敗して `exit status 127` で終わり、`BACKOFF` に入るのはそのあと。
   起動後の失敗は応答に載らないので、`status` で見る（[応答を返す時点](#応答を返す時点)）
-- まとめ指定の引数に `nothing to <cmd>` を出すのは、その引数が展開したプロセスのどれにも、要求全体で行が出なかったときだけ。
-  `start healthy:0 healthy` で `healthy` のプロセスが `healthy:0` だけなら、`healthy:0` の行が出ているので `healthy: nothing to start` は出さない
+- まとめ指定の引数に `nothing to <cmd>` を出すのは、その引数が展開したプロセスのどれにも行が出ず、どれも前の引数で扱われていなかったときだけ。
+  `start healthy:0 healthy` で `healthy` のプロセスが `healthy:0` だけなら、`healthy:0` は前の引数で扱われているので `healthy: nothing to start` は出さない
 
 - まとめ指定で何もしなかったプロセスに行を出さないのは本家と同じ。実測では、`stop all` は `STOPPED` だった `stubborn` に触れず、止めた 2 つだけを `crash: stopped` `test: stopped` と出した。
   本家の `rpcinterface.py` は `make_allfunc` に `isRunning` / `isNotRunning` を渡し、対象を先に絞っている
@@ -385,7 +385,7 @@ start <target>...
 |---|---|
 | `start` / `stop` が `RUNNING` / `STOPPED` まで待つ（本家の動作） | 待つ間の Ctrl-C で taskmasterd 全体が shutdown する（[応答を返す時点](#応答を返す時点)） |
 | 起動の失敗を `ERROR (spawn error)` で返す（本家の文面） | 要求は実行されていて、プロセスは自動の再試行に入っている。`ERROR` の理由が 5 つになり、「要求を実行しなかった」という `ERROR` の意味がぼやける |
-| 重複した ID を、最初に出てきた指定の種類で扱う | `start healthy healthy:0` と `start healthy:0 healthy` で `already <STATE>` の有無が変わる。打った人は同じものを名指ししている |
+| 重複した ID は、個体指定が 1 回でもあれば個体指定として扱う | 全引数を展開し終わるまでプロセスを動かせず、展開・実行・行の組み立ての 3 段に分かれる。効くのは同じプロセスを 1 回の要求で 2 通りに書いたときだけ |
 | ループが表示用の文字列を作って返す（`reply` を `[]string` にする） | ループが表示の形と現在時刻に依存する。整形のテストにループを動かす必要が出る |
 | program ごとの集計行（`workers  3/4 RUNNING`）を出す | `numprocs` のプロセスは ID 順で隣り合うので、行を数えれば分かる。集計行と各行の 2 か所に同じ事実が出る |
 | 本家の `name:*` を受け付ける | `name` だけで program 全体を指せる。同じものを 2 通りに書けると、補完の候補も 2 倍になる |
