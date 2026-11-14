@@ -159,7 +159,7 @@ nosuch: ERROR (no such program)
 | `STARTING` | `pid`、`gen`、`RUNNING in <残り>`。再試行中なら `retry <n>/<startretries>` を足す | `pid 48240, gen 3, RUNNING in 0.4s, retry 1/3` |
 | `RUNNING` | `pid`、`gen`、`uptime` | `pid 48190, gen 1, uptime 1:02:11` |
 | `BACKOFF` | `<終わり方>`、`retry <n>/<startretries> in <残り>` | `exit 1 after 0.1s, retry 2/3 in 1.0s` |
-| `STOPPING` | `pid`、`gen`、`SIGKILL in <残り>`。SIGKILL を送ったあとは `SIGKILL sent`。restart の予約があれば `then start` を足す | `pid 48231, gen 1, SIGKILL in 3.0s, then start` |
+| `STOPPING` | `pid`、`gen`、`SIGKILL in <残り>`。SIGKILL を送ったあとは `SIGKILL sent`。起動の予約があれば `then start` を足す | `pid 48231, gen 1, SIGKILL in 3.0s, then start` |
 | `EXITED` | `<終わり方> (expected)` か `(unexpected)`、`at <時刻>` | `exit 42 (unexpected), at 20:01:14` |
 | `FATAL` | `<終わり方>`、`gave up after <startretries + 1> attempts`、`at <時刻>` | `exec: "nosuch": executable file not found in $PATH, gave up after 4 attempts, at 20:01:08` |
 
@@ -207,7 +207,7 @@ nosuch: ERROR (no such program)
 | `Retries` | `int` | 起動失敗の連続回数 |
 | `StartRetries` | `int` | 設定の `startretries` |
 | `LastExit` | `Exit` | 直近の終わり方。`LastExit.At` がゼロ値なら一度も終わっていない |
-| `RestartPending` | `bool` | `STOPPED` に入ったら起動する予約があるか |
+| `StartAfterStop` | `bool` | `STOPPED` に入ったら起動する予約があるか |
 
 `Exit` は 1 回の終わり方を表す。
 
@@ -228,7 +228,7 @@ nosuch: ERROR (no such program)
 | `started` | `Process.Start()`。`cmd.Start()` を呼ぶ直前 |
 | `deadline` | `to()` がゼロ値に戻し、タイマーを設定した `start()` / `startFailed()` / `stop()` が入れ直す。`evStopTimeout` で SIGKILL を送ったらゼロ値に戻す |
 | `lastExit` | `evExited` を処理するとき。`Start()` が失敗したときは `start()` |
-| `restartPending` | `restart` と、`STOPPING` 中の `start` が立てる。`stop` と shutdown が外す |
+| `startAfterStop` | `restart` と、`STOPPING` 中の `start` が立てる。`stop` と shutdown が外す |
 
 - 終わった時刻 `At` は、watcher goroutine が `wait()` から戻った直後に `time.Now()` で取り、`evExited` に載せる。ループが混んでいても、終了時刻と `Ran` がずれない
 - `Pid` は `Process` の `proc` から取った値をそのまま入れる。`proc` は終了後も前の起動の値を指したままなので、整形する関数が `State` を見て、`STARTING` / `RUNNING` / `STOPPING` のときだけ pid を出す。
@@ -271,7 +271,7 @@ nosuch: ERROR (no such program)
 | `BACKOFF` | 何もしない（`already BACKOFF`） | 再試行を取り消して `STOPPED` にする | `STOPPED` にして、`retries` を 0 に戻して起動する |
 | `STOPPING` | 予約を立てる | 予約があれば外す。無ければ何もしない（`already STOPPING`） | 予約を立てる |
 
-- 予約は `restartPending`。`STOPPED` に入った時点で立っていれば、外してから `retries` を 0 に戻して起動する。shutdown が始まったら全プロセスの予約を外す
+- 予約は `startAfterStop`。`STOPPED` に入った時点で立っていれば、外してから `retries` を 0 に戻して起動する。shutdown が始まったら全プロセスの予約を外す
 - `STOPPING` 中の `start` を予約にするのは、`stop` の直後に `start` を打つと `stubborn` のような program では `stoptime` の間ずっと受け付けられないから。予約にしておけば打ち直さなくてよい
 - シェルからの起動で `retries` を 0 に戻すのは、`retries` が自動の再試行の連続失敗を数えるものだから。
   戻さないと、`BACKOFF` で 3 回失敗したところを `stop` し、あとで `start` したとき、1 回目の失敗で `startretries: 3` を超えて `FATAL` になる

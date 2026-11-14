@@ -8,7 +8,7 @@ taskmasterd が子プロセス 1 つをどう扱うか。状態は 7 つで、�
 ```mermaid
 stateDiagram-v2
     [*] --> STOPPED
-    STOPPED --> STARTING: autostart（起動時）／シェルの start・restart／restart の予約
+    STOPPED --> STARTING: autostart（起動時）／シェルの start・restart／起動の予約
     STARTING --> RUNNING: starttime 秒動き続けた
     STARTING --> BACKOFF: その前に死んだ／exec に失敗した（起動失敗）
     BACKOFF --> STARTING: 待ち時間が過ぎた
@@ -95,7 +95,7 @@ taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る�
 シェルの `start` / `stop` / `restart` も、上の図の遷移だけを使う。新しい状態は増やさない。
 
 - シェルからの起動は、`retries` を 0 に戻してから `start()` を呼ぶ。`retries` は自動の再試行の連続失敗を数えるもので、手で起動し直したら数え直す
-- `restart` と、`STOPPING` 中の `start` は、プロセスに予約（`restartPending`）を立てる。`STOPPED` に入った時点で予約が立っていれば、外して起動する。`stop` と shutdown は予約を外す
+- `restart` と、`STOPPING` 中の `start` は、プロセスに予約（`startAfterStop`）を立てる。`STOPPED` に入った時点で予約が立っていれば、外して起動する。`stop` と shutdown は予約を外す
 - 予約を見るのは `STOPPING → STOPPED` の遷移だけ。`STOPPED` へのもう 1 つの入り方である `BACKOFF → STOPPED` を通るのは shutdown と `stop` と `restart` で、
   shutdown と `stop` は予約を外し、`restart` は予約を経由せずにその場で起動する
 - 応答は遷移を 1 つ進めた直後に返し、`RUNNING` や `STOPPED` になるまで待たない
