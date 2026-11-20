@@ -89,7 +89,7 @@ events -> main.loop
 
 # --- 要求と応答
 shell.syntax -> events: "要求{cmd, targets, reply}\nシェル側の型は chan<- event（送信専用）\n送るときも <-done を一緒に見る"
-main.loop -> shell.syntax: "reply ← 結果（コピー）\nシェル側の型は <-chan（受信専用）\n待つときも <-done を一緒に見る"
+main.loop -> shell.syntax: "reply ← 応答の行（[]string）\nシェル側の型は <-chan（受信専用）\n待つときも <-done を一緒に見る"
 
 # --- 終了
 main.loop -> done: "close"

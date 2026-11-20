@@ -185,8 +185,9 @@ grep to=BACKOFF run.log                                          # 起動失敗�
 | `delay` | duration | 次の起動までの待ち時間 | `→ BACKOFF`（再試行するときだけ） |
 | `starttime` | int | 起動成功と見なした稼働秒数（設定値） | `→ RUNNING` |
 | `stopsignal` / `stoptime` | int / int | 送った停止シグナルの番号と、`SIGKILL` までの猶予秒数（設定値） | `→ STOPPING`、`kill`（`stoptime` のみ） |
-| `by` | string | 誰が起動したか、誰が止めたか。`shutdown`（taskmasterd の終了）、`shell`（制御シェルの `start` / `stop` / `restart` と、`restart` の予約による起動）、`reload`（設定から消えた）。自動の起動（autostart、autorestart、backoff の再試行）には付けない | `→ STARTING`、`→ STOPPING`、`BACKOFF → STOPPED` |
-| `action` / `reason` | string | 受けたシグナルへの対応と、無視した理由 | `signal` |
+| `by` | string | 誰が起動したか、誰が止めたか。`shutdown`（taskmasterd の終了）、`shell`（制御シェルの `start` / `stop` / `restart` と、起動の予約による起動。予約は `restart` と `STOPPING` 中の `start` が立てる）、`reload`（設定から消えた）。自動の起動（autostart、autorestart、backoff の再試行）には付けない | `→ STARTING`、`→ STOPPING`、`BACKOFF → STOPPED` |
+| `cmd` | string | シェルから受けた要求の名前。`quit` と Ctrl-D のどちらも `quit` | `cmd` |
+| `action` / `reason` | string | 受けたシグナルや要求への対応と、無視した理由 | `signal`、`cmd` |
 | `self` | int | taskmasterd 自身の pid | `startup`、`exit` |
 | `version` / `config` | string | taskmasterd のバージョンと設定ファイルのパス | `startup` |
 

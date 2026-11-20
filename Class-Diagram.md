@@ -99,10 +99,10 @@ watcher と starttime のタイマーは `start()`、backoff のタイマーは 
 ### 記録 — 外へ渡す値（`internal/process`）
 
 - `Status` は `status` 表示用のスナップショット。`kubectl get pods` の 1 行に近い。
-  生の状態ではなくコピーを応答用の channel で渡す（共有すると `-race` に出る）。
-  作るのは `Controller` の `snapshot()` で、`Process.Status()` を呼んで並べる
-- `Status` と、直近の終わり方を表す `Exit` は、ポインタ・スライス・map・channel・interface を持たない。代入 1 回でループと共有する部分の無いコピーになる。
-  フィールドの意味と、`status` の説明欄への対応は[シェルのコマンドと出力](Shell-Commands#スナップショットprocessstatus)
+  ループが `status` の要求を受けたときに `Process.Status()` で作り、`Table(sts, now)` で見出し行つきの行の列にしてから応答用の channel で渡す。
+  ループの外へ出るのは文字列だけなので、ループと共有する部分は残らない
+- `Status` はポインタ・スライス・map・channel・interface を持たない。
+  フィールドの意味と、`status` の列への対応は[シェルのコマンドと出力](Shell-Commands#スナップショットprocessstatus)
 - 状態遷移の記録は型を持たない。`to()` が `Controller` の `*slog.Logger` に属性を渡して `msg=transition` を 1 行書く。
   イベントログの行が、そのままテストの検証材料になる。書き出し先は `-l` のファイル（[イベントログ](Event-Log)）
 
@@ -114,5 +114,5 @@ watcher と starttime のタイマーは `start()`、backoff のタイマーは 
 
 ```sh
 d2 diagrams/class.d2 diagrams/class.svg
-d2 --scale 0.9 diagrams/class.d2 diagrams/class.png   # 既定の倍率だと幅が PNG の上限（32768px）を超える
+d2 --scale 0.8 diagrams/class.d2 diagrams/class.png   # 既定の倍率だと幅が PNG の上限（32768px）を超える
 ```

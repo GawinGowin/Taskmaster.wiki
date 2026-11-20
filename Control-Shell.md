@@ -139,14 +139,14 @@ sequenceDiagram
         S->>E: 要求{cmd, targets, reply}
         E->>L: 要求
         L->>L: 意味解析、stop(p, by="shell") など
-        L-->>S: reply に結果（コピー）
+        L-->>S: reply に応答の行
         S->>S: 結果を表示して次の Readline()
     else done が閉じている
         S->>S: 送らずに（待たずに）終了する
     end
 ```
 
-- 要求は解析済みの値で、応答用の channel を同梱する。応答は対象ごとの結果の列で、各結果は `process.Status` のコピーとエラーを持つ。文字列にするのはシェル（[スナップショット](Shell-Commands#スナップショットprocessstatus)）
+- 要求は解析済みの値で、応答用の channel（`chan<- []string`）を同梱する。応答は端末に出す行の列で、ループが作る。`status` の表も、ループが `process.Table` で行にしてから返す（[スナップショット](Shell-Commands#スナップショットprocessstatus)）。シェルは受け取った行をそのまま書く
 - シェルは送るときも応答を待つときも、`done` を一緒に見る。`Run()` から戻ったあとは誰も受け取らないので、そうしないとシェルが取り残される（[ブロックを解かないと何が起きるか](#ブロックを解かないと何が起きるか)）
 - 停止シグナルを送るのは、要求を受けたループが呼ぶ `stop()`。シェルからの停止には `by=shell` を付ける（[イベントログ](Event-Log)で予約済み）。
   停止シグナルを送るためだけのイベントは作らない
@@ -178,7 +178,8 @@ flowchart TD
   `Terminal.Close()` も最後に `ExitRawMode()` を呼ぶ（[terminal.go#L220-L230](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L220-L230)）が、端末を読んでいる最中の `rl.Close()` は `wg.Wait()` で止まるので、そこまで進まない
 - `rl.Close()` が、シェル goroutine が `Readline()` を始めた直後（`EnterRawMode()` から `KickRead()` までの間）に呼ばれると、端末を読む goroutine がまだ読み始めていないので `wg.Wait()` がすぐ戻る。
   このとき `Terminal.Close()` の `ExitRawMode()` と `Readline()` の `EnterRawMode()` が `RawMode.state` を同期なしで読み書きし、`go test -race` が報告する（3 回に 1 回）。
-  どちらの順で実行されても、最後に `Readline()` の `defer` が raw mode を戻すので、端末は元に戻る
+  どちらの順で実行されても、最後に `Readline()` の `defer` が raw mode を戻すので、端末は元に戻る。
+  テストでは raw mode に入る関数と出る関数（`FuncMakeRaw` / `FuncExitRaw`）を何もしない関数に差し替えているので、この報告は出ない。端末で動かす経路には同じ race が残る
 - 未決: stdin が端末でないとき（`< /dev/null`、`&` で起動）は最初の `Readline()` が EOF を返し、そのまま `quit` になる。それでよいか、フラグでシェルを無効にできるようにするか
 
 ## Ctrl-C とシグナル

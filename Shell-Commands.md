@@ -93,29 +93,29 @@ taskmasterd が待たない理由は 2 つある。
 
 ```
 taskmaster> status
-ID           STATE     DESCRIPTION
-crashloop:0  RUNNING   pid 48213, gen 12, uptime 0:00:03
-earlyexit:0  BACKOFF   exit 1 after 0.1s, retry 2/2 in 1.0s
-healthy:0    RUNNING   pid 48190, gen 1, uptime 1:02:11
-healthy:1    RUNNING   pid 48191, gen 1, uptime 1:02:11
-manual:0     STOPPED   not started
-oneshot:0    EXITED    exit 0 (expected), at 20:01:14
-reaper:0     STARTING  pid 48240, gen 3, RUNNING in 0.4s
-slowstop:0   STOPPING  pid 48230, gen 1, SIGKILL in 4.5s
-stubborn:0   STOPPING  pid 48231, gen 1, SIGKILL sent
-workers:0    RUNNING   pid 48195, gen 1, uptime 1:02:11
-workers:1    RUNNING   pid 48196, gen 1, uptime 1:02:11
-workers:2    RUNNING   pid 48197, gen 1, uptime 1:02:11
-workers:3    RUNNING   pid 48198, gen 1, uptime 1:02:11
+NAME          STATE      PID       UPTIME   INFO
+crashloop:0   RUNNING    1072951   3s
+earlyexit:0   FATAL      -         -        exit status 1
+healthy:0     RUNNING    1071044   7s
+healthy:1     RUNNING    1071046   7s
+manual:0      STOPPED    -         -        not started
+oneshot:0     EXITED     -         -        exited 0s ago
+reaper:0      STARTING   1073179   2s
+slowstop:0    STOPPING   1071097   7s
+stubborn:0    STOPPING   1071106   7s
+workers:0     RUNNING    1071107   7s
+workers:1     RUNNING    1071113   7s
+workers:2     RUNNING    1071123   7s
+workers:3     RUNNING    1071141   7s
 ```
 
-`configs/taskmasterd.yaml` で動かしている途中の 1 回分。`noisy` / `silent` / `fullbuf` の行は省いた。
+`configs/taskmasterd.yaml` で起動し、7 秒後に `stop stubborn slowstop` を打った直後の 1 回分。`fullbuf` / `noisy` / `silent` の行は省いた。
 
-1 行目が見出し行で、そのあとに 1 プロセス 1 行が続く。列は ID・状態・説明欄の 3 つで、見出しはそれぞれ `ID` `STATE` `DESCRIPTION`。
+1 行目が見出し行で、そのあとに 1 プロセス 1 行が続く。列は `NAME` `STATE` `PID` `UPTIME` `INFO` の 5 つ。
 
-- ID 列の幅は、その応答に含まれる ID の最長 + 2 桁。見出しの `ID` は 2 桁で、どの ID より短いので幅に影響しない。状態列は 10 桁で固定（最長の `STARTING` / `STOPPING` が 8 桁）。
-  本家は ID 列を最低 30 桁取るが、taskmaster の ID は短く、30 桁取ると 80 桁の端末で説明欄が折り返す
-- 説明欄は切り詰めない。起動失敗の理由（`exec` のエラー文）が長いときは端末が折り返す
+- 列は `text/tabwriter` でそろえる。各列の幅は、その応答に出る値の最長 + 3 桁
+- `PID` と `UPTIME` を出すのは、子が存在する状態（`STARTING` / `RUNNING` / `STOPPING`）のときだけ。それ以外は `-`
+- `INFO` は切り詰めない。起動失敗の理由（`exec` のエラー文）が長いときは端末が折り返す。`INFO` が空の行は、行末の空白を削る
 - 見出し行は `kubectl get` と同じく大文字で、列の位置をそろえる。本家の supervisorctl は見出し行を出さない
 
 ### 引数を付けたとき
@@ -125,23 +125,23 @@ workers:3    RUNNING   pid 48198, gen 1, uptime 1:02:11
 
 ```
 taskmaster> status healthy
-ID         STATE     DESCRIPTION
-healthy:0  RUNNING   pid 48190, gen 1, uptime 1:02:11
-healthy:1  RUNNING   pid 48191, gen 1, uptime 1:02:11
+NAME        STATE     PID       UPTIME   INFO
+healthy:0   RUNNING   1071044   7s
+healthy:1   RUNNING   1071046   7s
 taskmaster> status oneshot healthy:1
-ID         STATE     DESCRIPTION
-oneshot:0  EXITED    exit 0 (expected), at 20:01:14
-healthy:1  RUNNING   pid 48191, gen 1, uptime 1:02:11
+NAME        STATE     PID       UPTIME   INFO
+oneshot:0   EXITED    -         -        exited 0s ago
+healthy:1   RUNNING   1071046   8s
 taskmaster> status workers:3 nosuch healthy:5 stubborn
-ID          STATE     DESCRIPTION
-workers:3   RUNNING   pid 48198, gen 1, uptime 1:02:11
-stubborn:0  STOPPING  pid 48231, gen 1, SIGKILL sent
+NAME         STATE      PID       UPTIME   INFO
+workers:3    RUNNING    1071141   8s
+stubborn:0   STOPPING   1071106   8s
 nosuch: ERROR (no such program)
 healthy:5: ERROR (no such process, numprocs is 2)
 ```
 
 - 行は引数の順に並ぶ。program 名の昇順に並べ直さない。`status oneshot healthy:1` は `oneshot:0` が先に出る
-- ID 列の幅は、その応答に出る ID だけから決める。`status healthy` では `healthy:0` の 9 桁 + 2 桁で 11 桁になる
+- 列の幅は、その応答に出る行だけから決める。`status healthy` と `status workers:3 … stubborn` では `NAME` 列の幅が違う
 - エラーの行は、表の後ろに引数の順でまとめる。表の途中にエラーの行を挟むと、列のそろった行が分断されて読みにくい。kubectl も見つからなかった名前のエラーを表とは別に出す
 - 引数がすべてエラーなら、見出し行と表を出さず、エラーの行だけを出す
 
@@ -150,111 +150,55 @@ taskmaster> status nosuch
 nosuch: ERROR (no such program)
 ```
 
-### 説明欄
+### `UPTIME` と `INFO`
 
-| 状態 | 説明欄 | 例 |
+`UPTIME` は、直近の起動を試みた時刻（`Process.Start()` が `cmd.Start()` を呼ぶ直前）からの経過。
+書き方は `kubectl get` の `AGE` 列と同じ（apimachinery の `HumanDuration`）で、2 分未満は `45s`、10 分未満は `3m20s`、3 時間未満は `95m`、8 時間未満は `5h12m`、2 日未満は `30h` のように、上の単位ほど細部を落とす。
+
+| 状態 | `INFO` | 例 |
 |---|---|---|
 | `STOPPED`（一度も起動していない） | `not started` | |
-| `STOPPED` | `stopped at <時刻>`。一度でも終わっていれば、直近の `(<終わり方>)` を足す | `stopped at 20:01:14 (exit 143)`、`stopped at 20:05:02 (killed by SIGKILL)` |
-| `STARTING` | `pid`、`gen`、`RUNNING in <残り>`。再試行中なら `retry <n>/<startretries>` を足す | `pid 48240, gen 3, RUNNING in 0.4s, retry 1/3` |
-| `RUNNING` | `pid`、`gen`、`uptime` | `pid 48190, gen 1, uptime 1:02:11` |
-| `BACKOFF` | `<終わり方>`、`retry <n>/<startretries> in <残り>` | `exit 1 after 0.1s, retry 2/3 in 1.0s` |
-| `STOPPING` | `pid`、`gen`、`SIGKILL in <残り>`。SIGKILL を送ったあとは `SIGKILL sent`。起動の予約があれば `then start` を足す | `pid 48231, gen 1, SIGKILL in 3.0s, then start` |
-| `EXITED` | `<終わり方> (expected)` か `(unexpected)`、`at <時刻>` | `exit 42 (unexpected), at 20:01:14` |
-| `FATAL` | `<終わり方>`、`gave up after <startretries + 1> attempts`、`at <時刻>` | `exec: "nosuch": executable file not found in $PATH, gave up after 4 attempts, at 20:01:08` |
+| `STOPPED` / `EXITED` | 子が最後に終わった時刻からの経過 | `stopped 12s ago`、`exited 5m ago` |
+| `BACKOFF` / `FATAL` | 直近の起動失敗の理由。`exec` のエラー文か、`starttime` の前に終わったときの終わり方 | `exit status 1`、`terminated by signal 9`、`fork/exec /nonexistent: no such file or directory` |
+| `STARTING` / `RUNNING` / `STOPPING` | 空 | |
 
-`<終わり方>` は次のどれか 1 つ。`BACKOFF` と `FATAL` では、起動からの経過を `after <秒>` で足す。
-
-| 終わり方 | 表記 |
-|---|---|
-| 終了コードで終わった | `exit 42` |
-| シグナルで死んだ | `killed by SIGSEGV` |
-| 起動できなかった | `exec` のエラー文そのまま |
-| `wait` が失敗した | `wait: <エラー文>` |
-
-`STOPPED` の時刻は `Since`、`EXITED` と `FATAL` の時刻は `LastExit.At` を使う。`BACKOFF` から止めたときは終了を伴わないので、`STOPPED` には `Since` しか使えない。
-
-時間の書き方は 3 種類ある。
-
-| 何を | 書き方 |
-|---|---|
-| 時刻 | ローカルタイムで、今日なら `15:04:05`、それ以外は `2006-01-02 15:04:05` |
-| uptime | `H:MM:SS`。24 時間を超えたら `3d 4:05:06` |
-| 残り時間、起動からの経過 | 秒で小数 1 桁（`0.5s`、`12.0s`） |
-
-- 時刻を秒まで出すのは、[イベントログ](Event-Log)の `time=` と突き合わせるため。本家は `Oct 25 11:06 PM` と分までしか出さないので、同じ分の中で起きた遷移のどれかを status から特定できない
-- 残り時間に小数を付けるのは、backoff の単位が 500 ms だから。整数秒で出すと、`retry 1/3 in 0s` が 0.5 秒続く
-- `pid` と `gen` を出すのは、イベントログの行を引けるようにするため（`grep 'id=crashloop:0 .* gen=12 '`）
-- `EXITED` に終了コードと `exitcodes` との照合結果を出すのは、本家が出さないから。本家は `exit 42` した program も `EXITED   Oct 25 11:06 PM` としか出さず（実測）、期待どおりの終了だったかを知るにはログを開く必要がある
-- `BACKOFF` と `FATAL` には、本家の `Exited too quickly (process log may have details)` の代わりに、終了コードと起動からの経過を出す。`starttime` に対してどれだけ足りなかったかが分かる
-- `FATAL` の試行回数は `startretries + 1` で計算する。`FATAL` へ遷移するとき `retries` は 0 に戻るので、`retries` からは出せない
-- `uptime` の起点は `RUNNING` に入った時刻ではなく、`Process.Start()` が `cmd.Start()` を呼ぶ直前の時刻。本家も fork の前に `laststart` を書く（`process.py` の `spawn`）。`RUNNING` に入った直後の uptime は `starttime` に等しい
+- `BACKOFF` から `stop` した `STOPPED` で、子が一度も終わっていない（起動が毎回 `exec` で失敗した）ときは、`INFO` も空になる
+- `BACKOFF` と `FATAL` には、本家の `Exited too quickly (process log may have details)` の代わりに終わり方を出す。`exit status 1` なのかシグナルで死んだのかが、ログを開かずに分かる
+- `UPTIME` の起点は `RUNNING` に入った時刻ではなく、`cmd.Start()` の直前の時刻。本家も fork の前に `laststart` を書く（`process.py` の `spawn`）。`RUNNING` に入った直後の `UPTIME` は `starttime` に等しい
 
 ### スナップショット（`process.Status`）
 
-`status` の応答で返すのは `process.Status` の値の列。ループは文字列を作らない。整形はシェル側で、`now` を引数に取る純関数が行う。
-ループが表示の形を知らずに済み、整形は `now` を固定したテーブルテストで確かめられる。
+ループは `status` の要求を受けると、対象のプロセスごとに `process.Status` を作り、`process.Table(sts, time.Now())` で見出し行つきの行の列にして `reply` で返す。シェルは受け取った行をそのまま `rl.Stdout()` に書く。
+`Table` は `now` を引数に取る純関数なので、経過時間の書き方は `now` を固定したテーブルテストで確かめられる。
 
 | フィールド | 型 | 中身 |
 |---|---|---|
 | `ID` | `string` | `name:index` |
 | `State` | `State` | |
-| `Gen` | `uint64` | 何回目の起動か |
+| `Gen` | `uint64` | 何回目の起動か。表には出さない |
 | `Pid` | `int` | 直近に起動した子の pid。子が終わったあとも最後の値が残る。一度も起動していなければ 0 |
-| `Since` | `time.Time` | 今の状態に入った時刻。一度も遷移していなければゼロ値 |
-| `Started` | `time.Time` | 直近に起動を試みた時刻（`cmd.Start()` の直前）。uptime の起点 |
-| `Deadline` | `time.Time` | 次にタイマーで起きることの時刻。`STARTING` なら `RUNNING` になる時刻、`BACKOFF` なら再起動する時刻、`STOPPING` なら SIGKILL を送る時刻。それ以外の状態と、SIGKILL を送ったあとはゼロ値 |
-| `Retries` | `int` | 起動失敗の連続回数 |
-| `StartRetries` | `int` | 設定の `startretries` |
-| `LastExit` | `Exit` | 直近の終わり方。`LastExit.At` がゼロ値なら一度も終わっていない |
-| `StartAfterStop` | `bool` | `STOPPED` に入ったら起動する予約があるか |
+| `Started` | `time.Time` | 直近に起動を試みた時刻（`cmd.Start()` の直前）。`UPTIME` の起点 |
+| `Stopped` | `time.Time` | 子が最後に終わった時刻。一度も終わっていなければゼロ値 |
+| `SpawnErr` | `string` | 直近の起動失敗の理由。起動するたびに空に戻す |
 
-`Exit` は 1 回の終わり方を表す。
-
-| フィールド | 型 | 中身 |
-|---|---|---|
-| `At` | `time.Time` | 終わった時刻 |
-| `Ran` | `time.Duration` | `Started` から `At` まで。起動できなかったときは 0 |
-| `Code` | `int` | 終了コード。シグナルで死んだときは使わない |
-| `Signal` | `syscall.Signal` | シグナルで死んだときのシグナル。それ以外は 0 |
-| `Err` | `string` | 起動できなかった、または `wait` が失敗したときのエラー文 |
-| `Expected` | `bool` | `exitcodes` に載った終了コードで終わったか |
-
-これを作るために、`Process` に次のフィールドを足す。どれも書くのはループだけ。
+これを作るために、`Process` は次のフィールドを持つ。どれも書くのはループだけ。
 
 | フィールド | 書く場所 |
 |---|---|
-| `since` | `to()`。`SetState` と同じ時点で記録する |
 | `started` | `Process.Start()`。`cmd.Start()` を呼ぶ直前 |
-| `deadline` | `to()` がゼロ値に戻し、タイマーを設定した `start()` / `startFailed()` / `stop()` が入れ直す。`evStopTimeout` で SIGKILL を送ったらゼロ値に戻す |
-| `lastExit` | `evExited` を処理するとき。`Start()` が失敗したときは `start()` |
+| `stopped` | `evExited` を処理するとき。watcher goroutine が `wait()` から戻った直後に取った時刻（`evExited.when`）を入れるので、ループが混んでいても終了時刻がずれない |
+| `spawnErr` | `start()` が空に戻し、`Start()` が失敗したときはそのエラー文、`STARTING` 中に子が終わったときは終わり方を入れる |
 | `startAfterStop` | `restart` と、`STOPPING` 中の `start` が立てる。`stop` と shutdown が外す |
 
-- 終わった時刻 `At` は、watcher goroutine が `wait()` から戻った直後に `time.Now()` で取り、`evExited` に載せる。ループが混んでいても、終了時刻と `Ran` がずれない
-- `Pid` は `Process` の `proc` から取った値をそのまま入れる。`proc` は終了後も前の起動の値を指したままなので、整形する関数が `State` を見て、`STARTING` / `RUNNING` / `STOPPING` のときだけ pid を出す。
+- `Pid` は `Process` の `proc` から取った値をそのまま入れる。`proc` は終了後も前の起動の値を指したままなので、`Table` が `State` を見て、`STARTING` / `RUNNING` / `STOPPING` のときだけ pid を出す。
   終わった子の pid が `status` に出ると、その pid を `kill` して、OS が再利用した無関係のプロセスに当てうる
-
-### コピーとして渡す
-
-`snapshot()` は `[]Status` を応答ごとに `make` で新しく作り、ループの外へ渡す。ループが持つスライスを使い回して渡さない。
-
-`Status` と `Exit` には、ポインタ・スライス・map・channel・interface を入れない。中身が値だけなら、代入 1 回でループと共有する部分が残らないので、コピー用の関数が要らない。
-
-- `Err` を `error` ではなく `string` にするのはこのため。`error` は interface で、中身は `*os.PathError` のようなポインタになりうる
-- `config.Program` を入れない。`Spec()` は値を返すが、`Cmd` と `Exitcodes` のスライスと `Env` の map の中身は `Process` と共有したまま
-- `time.Time` は内部に `*time.Location` を持つが、`Location` は作られたあとに書き換わらないので共有してよい
-
-コピーになっていることは `-race` で確かめる。
-
-1. テストでループを動かし、状態が絶えず変わる program（`sh -c 'exit 0'` を `autorestart: always` で）を置く。別の goroutine から `status` の要求を繰り返し送り、返ってきた `[]Status` の全フィールドを読む（`fmt.Sprintf("%+v", st)`）。これを `go test -race` で実行する
-2. 先に、わざと共有した版（`*Process` をそのまま返す、ループが持つスライスを返す）で同じテストを実行し、`-race` が `DATA RACE` を報告することを確かめる
-
-`-race` は実行中に実際に起きた同時アクセスしか報告しない。2 を省くと、テストが同時アクセスを起こせていないだけで緑になっている場合と区別できない。
+- `reply` で渡すのは文字列の列で、ループの外へ出た時点でループと共有する部分は無い。Go の文字列は書き換えられないので、コピー用の関数が要らない
+- `Status` にはポインタ・スライス・map・channel・interface を入れない。`SpawnErr` を `error` ではなく `string` にするのはこのため。`error` は interface で、中身は `*os.PathError` のようなポインタになりうる
 
 ### 時刻はモノトニック時計を持ったまま渡す
 
-`Since` / `Started` / `Deadline` / `At` には `time.Now()` の値をそのまま入れる。Go の `time.Time` は壁時計とモノトニック時計の両方の読みを持ち、`Sub` はモノトニック時計で計算する。
-シェルが自分の `time.Now()` から引けば、途中で壁時計が戻されても uptime は負にならない。
+`Started` / `Stopped` には `time.Now()` の値をそのまま入れ、`Table` にも `time.Now()` をそのまま渡す。Go の `time.Time` は壁時計とモノトニック時計の両方の読みを持ち、`Sub` はモノトニック時計で計算する。
+途中で壁時計が戻されても、`UPTIME` や `exited 5s ago` の経過は負にならない。
 
 モノトニック時計の読みは `Round` / `Truncate` / `In` / `Local` / `UTC` で落ちる。これらは時刻を文字列にする直前にだけ使う。
 
@@ -308,8 +252,11 @@ oneshot: nothing to start
 | 何もしなかった（まとめ指定） | 行を出さない |
 | まとめ指定で 1 プロセスも対象にならなかった | `<引数>: nothing to start` / `nothing to stop` |
 
+- `restart` はどの状態のプロセスにも何かするので、`already <STATE>` と `nothing to restart` を出さない。`BACKOFF` からの `restart` は、その場で起動するので `starting` か `spawn failed` の行になる
+- 予約を外したときの行は、予約を立てたのが `restart` でも `STOPPING` 中の `start` でも `restart cancelled` になる
+
 - `spawn failed` の行が出るのは、`Process.Start()` がエラーを返したとき（実行ファイルが無い、権限が無い、`workingdir` が無い）。
-  プロセスは `STARTING` を通って `BACKOFF` に入っているので、`<STATE>` は `BACKOFF`、`startretries: 0` なら `FATAL` になる。`<理由>` は `Process.Start()` のエラー文そのまま（[説明欄](#説明欄)の終わり方の「起動できなかった」と同じ）
+  プロセスは `STARTING` を通って `BACKOFF` に入っているので、`<STATE>` は `BACKOFF`、`startretries: 0` なら `FATAL` になる。`<理由>` は `Process.Start()` のエラー文そのままで、`status` の `INFO` にも同じ文が出る（[`UPTIME` と `INFO`](#uptime-と-info)）
 - `spawn failed` に `ERROR` を付けないのは、要求は実行され、プロセスはこのあと自動の再試行に入るから。`ERROR` は要求を実行しなかったときだけに使い、理由を[解析のエラー](#解析のエラー)の 4 つに限る
 - `umask` を指定した program は、踏み台の exec が成功するので、実行ファイルが無くても `starting` を返す。踏み台が exec に失敗して `exit status 127` で終わり、`BACKOFF` に入るのはそのあと。
   起動後の失敗は応答に載らないので、`status` で見る（[応答を返す時点](#応答を返す時点)）
@@ -344,7 +291,7 @@ taskmaster> quit
 shutting down: stopping 15 processes, up to 10.0s
 ```
 
-- `quit` の応答は、停止シグナルを送ったプロセスのスナップショット。シェルが数え、`Deadline` の最大から残り時間を出す
+- `quit` の応答は、停止シグナルを送ったプロセスの数と、そのうち最も遅い SIGKILL までの残り時間
 - Ctrl-D も `quit` と同じ要求を送り、同じ行を出す
 - 行を出したあと、シェルは `Readline()` を呼ばずに終了する。子が止まる様子は端末に出さない。見たければイベントログを `tail -f` する
 - shutdown がシグナル（別の端末からの `kill -TERM`）で始まったときは、シェルはプロンプトを出し続ける。`status` と `stop` はそのまま使え、`start` / `restart` / `reload` は `ERROR (shutting down)` を返す
@@ -386,7 +333,6 @@ start <target>...
 | `start` / `stop` が `RUNNING` / `STOPPED` まで待つ（本家の動作） | 待つ間の Ctrl-C で taskmasterd 全体が shutdown する（[応答を返す時点](#応答を返す時点)） |
 | 起動の失敗を `ERROR (spawn error)` で返す（本家の文面） | 要求は実行されていて、プロセスは自動の再試行に入っている。`ERROR` の理由が 5 つになり、「要求を実行しなかった」という `ERROR` の意味がぼやける |
 | 重複した ID は、個体指定が 1 回でもあれば個体指定として扱う | 全引数を展開し終わるまでプロセスを動かせず、展開・実行・行の組み立ての 3 段に分かれる。効くのは同じプロセスを 1 回の要求で 2 通りに書いたときだけ |
-| ループが表示用の文字列を作って返す（`reply` を `[]string` にする） | ループが表示の形と現在時刻に依存する。整形のテストにループを動かす必要が出る |
 | program ごとの集計行（`workers  3/4 RUNNING`）を出す | `numprocs` のプロセスは ID 順で隣り合うので、行を数えれば分かる。集計行と各行の 2 か所に同じ事実が出る |
 | 本家の `name:*` を受け付ける | `name` だけで program 全体を指せる。同じものを 2 通りに書けると、補完の候補も 2 倍になる |
 | 状態に色を付ける | 端末でない出力先（`script` での記録、テストの比較）にエスケープシーケンスが混ざる |
@@ -394,4 +340,8 @@ start <target>...
 
 ## 未決
 
+- `status` に何を足すか。`gen`（イベントログの行を `grep 'id=crashloop:0 .* gen=12 '` で引ける）、`EXITED` の終了コードと `exitcodes` との照合結果（本家は `EXITED   Oct 25 11:06 PM` としか出さない）、秒までの時刻（イベントログの `time=` と突き合わせられる）、`BACKOFF` / `STARTING` の `retry <n>/<startretries>` と次のタイマーまでの残り時間、予約が立っている `STOPPING` の `then start` が候補。
+  どれも `Process` に、今の状態に入った時刻・次にタイマーで起きる時刻・直近の終わり方（終了コード、シグナル、`exitcodes` との照合結果）を持たせる必要がある
+- `reply` を文字列の列のままにするか、`[]Status` にして整形をシェルに移すか。シェルに移すと、ループが表示の形と現在時刻に依存しなくなる。
+  一方、`Table` は `now` を引数に取る純関数なので、整形のテストにループを動かす必要は今も無い。`quit` の応答の数と残り時間をシェルで作るなら `Status` が要る
 - `reload` の `changed` に、どの設定項目が変わったか（`numprocs` `umask` など）を出すか。出せば再起動された理由が分かるが、`Program` の比較を項目ごとに書く必要がある

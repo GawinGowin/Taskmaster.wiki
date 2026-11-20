@@ -40,7 +40,7 @@ stateDiagram-v2
 
 1. `STARTING` 中に死んだら起動失敗。終了コードが `exitcodes` に載っていても起動失敗として扱う。`startretries` を消費するのはここだけ
 2. `RUNNING` から死んだら `autorestart` で決める。`never` は再起動しない。`always` は必ず再起動する。`unexpected` は、`exitcodes` に無い終了コードか、シグナルで死んだときだけ再起動する。どの場合も一度 `EXITED` を通す
-3. `STOPPING` から死んだら再起動しない。こちらが止めたプロセスだから
+3. `STOPPING` から死んだら `STOPPED` に入り、自動では再起動しない。こちらが止めたプロセスだから。起動の予約が立っていれば、`STOPPED` に入ったあとで起動する（[シェルからの操作](#シェルからの操作)）
 4. shutdown 中は何があっても再起動しない
 
 シグナルで死んだ場合は常に「期待しない終了」。終了コードとシグナルによる死の区別は `os.ProcessState` から取る（[`death` / `isExpected`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L372-L394)）。
