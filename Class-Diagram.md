@@ -20,6 +20,7 @@
 YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、それぞれが自分の値の検証とエラー文面を持つ。
 
 - `Load` / `LoadFrom` が設定の唯一の入口。デコーダの設定（未知キーの検出）も、複数ドキュメントの拒否も、program 名の検証もここを通る
+- `Diff` は 2 つの設定を program ごとに比べ、`Change`（program 名、added / removed / changed / resized / unchanged、前後の `numprocs`）の列を program 名の昇順で返す純関数。比較は `reflect.DeepEqual` で、意味が同じで値が違う書き方（`exitcodes` の並び、空の `env`）は `UnmarshalYAML` がそろえておく（[設定の再読み込み](Config-Reload#差分の分け方)）
 - `Command` は `cmd` の文字列形式とリスト形式の両方を受け付ける。文字列は「引用符の検査 → 環境変数の展開 → 空白で分割」の順に処理する
 - `EnvString` は `${VAR}` を展開する型。`Command` の要素も、内部でこの型に変換して展開している
 - 数値・列挙型は展開しない（設定の正しさが環境に依存するようになるため）
@@ -31,7 +32,7 @@ YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、そ�
 閉じ込める（watcher が 1 回だけ呼ぶ。`cmd.ProcessState` をループ側から読ませないため）。何回目の起動かを `gen` で数え、
 進めるのは `start()` だけ（BACKOFF を取り消す `stop()` も進めない。残った backoff のタイマーは状態が `BACKOFF` でないので捨てられる）。起動失敗の連続回数は `retries` で数える。
 
-- `prog` は値のコピー。設定を再読み込みしても、実行中のプロセスは起動時の設定を使い続ける
+- `prog` は値のコピー。差し替えるのは reload の `SetSpec` だけで、動いているプロセスは停止シグナルを送ってから差し替える。1 つの子は、起動したときの設定のまま終わる
 - `SysProcAttr{Setpgid: true}` で子を新しいプロセスグループのリーダーにする（後からグループ単位で止めるため）
 - 環境変数は親の環境に追加する（置き換えない）。同名のキーは設定の値を優先する
 - `umask` を書いた program は、`exec.Cmd` の `Path` を `/proc/self/exe` に差し替え、taskmasterd 自身を踏み台として起動する。
@@ -45,7 +46,7 @@ YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、そ�
 
 ### `cmd/taskmasterd` — 実行ファイル
 
-`-c` で設定ファイルのパスを受け取り、`config.Load` で読む。`-l` のイベントログを `O_APPEND` で開いてから `controller.New` で組み立て
+`-c` で設定ファイルのパスを受け取り、`config.Load` で読む。`-l` のイベントログを `O_APPEND` で開いてから `controller.New(*cfgPath, cfg)` で組み立て
 （ログが開けないときに出力ファイルを空で作らないため）、`controller.NewShell` で制御シェルを作る。readline の初期化が失敗したら、子を起動する前に終わる。
 `slog.Logger`（TextHandler）を作って `startup` の行を書き、`go shell.Run()` でシェルを起動してから `Run(logger)` を実行する。
 `Run()` から戻ったら `<-shell.Exited()` でシェルの終了を待ち（[制御シェル](Control-Shell#main-はシェルを-join-する)）、`Controller.Close()` で全 `Sink` をフラッシュして閉じ、`exit` の行を書く。閉じるのに失敗したら stderr に出力し、終了コード 1 で終わる。
@@ -67,6 +68,8 @@ YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、そ�
 - 状態を書き換えるのは `Controller` のループ 1 本だけ。`State` を持つのは `Process` で、
   `ProgramGroup` の状態は表示用の導出値（`numprocs` で `app:0` が RUNNING、`app:1` が BACKOFF という組み合わせも正しい状態）
 - `Controller` はイベントの `id` から `Process` を引く表（`byID`）を持つ。`Process` は `ProgramGroup` への逆参照を持たない
+- reload で設定から消えたプロセスは、`ProgramGroup` から外れたあとも `STOPPED` に入るまで `byID` に残る。この間、そのプロセスを持つのは `byID` だけになる
+- `Controller` は `-c` のパスを持ち、reload のたびにそのパスから読み直す。reload は changed / resized / added の program の `ProgramGroup` を作り直し、残る index の `Process` をポインタのまま移す
 
 出力の層については次のとおり。
 
@@ -108,7 +111,7 @@ watcher と starttime のタイマーは `start()`、backoff のタイマーは 
 
 ## この図に無いもの
 
-制御シェル（readline とコマンド。配線は[制御シェル](Control-Shell)）と、設定の動的リロードの差分計算は載せていない。umask の踏み台（`IsSpawned` / `RunSpawn`）は型ではなく関数なので載せていない。名前が決まっていないので置いていないものもある（reload の差分の型）。
+制御シェル（readline とコマンド。配線は[制御シェル](Control-Shell)）は載せていない。umask の踏み台（`IsSpawned` / `RunSpawn`）は型ではなく関数なので載せていない。
 
 ## 図の再生成
 

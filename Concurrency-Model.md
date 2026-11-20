@@ -32,6 +32,7 @@ flowchart LR
 | `evRequest` | シェル goroutine | 構文解析済みのコマンドと対象、応答用の channel（`reply`）。ループは応答を `reply` に 1 回だけ送る（[制御シェル](Control-Shell#要求と応答)） |
 
 ループは `id`（`name:index`）から `Process` を引く表 `byID` を持つ。`Process` は自分の親（`ProgramGroup`）を知らない。
+reload で設定から消えたプロセスも、`STOPPED` に入るまで `byID` に残す。止まるまでの `evExited` と `evStopTimeout` を引くため（[設定の再読み込み](Config-Reload#removed)）。
 
 ## 世代番号（gen）
 
@@ -56,6 +57,8 @@ case evStartTimeElapsed:
 タイマーは取り消さない。`stoptime` の前にプロセスが死んでも `evStopTimeout` はあとから届くが、状態が `STOPPING` ではないので捨てられる。
 `BACKOFF` を打ち切って `STOPPED` にしたときも同じで、残っている backoff のタイマーは状態が `BACKOFF` ではないので捨てられる。
 もう一度 `BACKOFF` に戻るには `start()` を通るしかなく、そこで `gen` が進むので、古いタイマーのイベントが新しい世代のものとして扱われることも無い。
+
+照合は `id` と `gen` の組で行うので、同じ `id` の `gen` が戻ると効かなくなる。reload で設定が変わったプロセスを、`Process` を作り直さずに spec だけ差し替えるのはこのため。作り直すと `gen` が 0 から数え直しになり、止めている途中の古い子の `evExited` が新しい子の世代と一致しうる（[設定の再読み込み](Config-Reload#プロセスを作り直さない理由)）。
 
 この照合が効くのは、イベントに載る `gen` がタイマーを設定した時点の値だから。タイマーのクロージャの中では `p` を読まない。
 `id` と `gen` は `AfterFunc` を呼ぶ前にループで取り、クロージャには値として渡す。クロージャはランタイムの goroutine で発火時に走るので、

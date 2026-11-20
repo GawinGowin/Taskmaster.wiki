@@ -188,7 +188,7 @@ nosuch: ERROR (no such program)
 | `started` | `Process.Start()`。`cmd.Start()` を呼ぶ直前 |
 | `stopped` | `evExited` を処理するとき。watcher goroutine が `wait()` から戻った直後に取った時刻（`evExited.when`）を入れるので、ループが混んでいても終了時刻がずれない |
 | `spawnErr` | `start()` が空に戻し、`Start()` が失敗したときはそのエラー文、`STARTING` 中に子が終わったときは終わり方を入れる |
-| `startAfterStop` | `restart` と、`STOPPING` 中の `start` が立てる。`stop` と shutdown が外す |
+| `startAfterStop` | 起動の予約。立てた側の `by`（`shell` / `reload`）を入れ、空なら予約なし。`restart` と、`STOPPING` 中の `start` と、reload が立てる。`stop` と shutdown が外す |
 
 - `Pid` は `Process` の `proc` から取った値をそのまま入れる。`proc` は終了後も前の起動の値を指したままなので、`Table` が `State` を見て、`STARTING` / `RUNNING` / `STOPPING` のときだけ pid を出す。
   終わった子の pid が `status` に出ると、その pid を `kill` して、OS が再利用した無関係のプロセスに当てうる
@@ -219,7 +219,7 @@ nosuch: ERROR (no such program)
 - `STOPPING` 中の `start` を予約にするのは、`stop` の直後に `start` を打つと `stubborn` のような program では `stoptime` の間ずっと受け付けられないから。予約にしておけば打ち直さなくてよい
 - シェルからの起動で `retries` を 0 に戻すのは、`retries` が自動の再試行の連続失敗を数えるものだから。
   戻さないと、`BACKOFF` で 3 回失敗したところを `stop` し、あとで `start` したとき、1 回目の失敗で `startretries: 3` を超えて `FATAL` になる
-- シェルからの起動と停止には `by=shell` を付ける。予約による起動も、予約を立てたのはシェルなので `by=shell`（[イベントログ](Event-Log)）
+- シェルからの起動と停止には `by=shell` を付ける。予約による起動には予約を立てた側の `by` を付けるので、`restart` と `STOPPING` 中の `start` の予約による起動は `by=shell`（[イベントログ](Event-Log)）
 
 ### 応答の行
 
@@ -273,16 +273,21 @@ oneshot: nothing to start
 
 ```
 taskmaster> reload
+batch: resized (2 -> 4)
 newprog: added
 oldprog: removed
 workers: changed
-11 programs unchanged
+11 unchanged
 ```
 
-- program 名の昇順に 1 行ずつ `added` / `changed` / `removed` を出し、最後に変わらなかった program の数を出す。1 つも変わらなければ `no changes` だけ出す
-- 設定ファイルが読めない、検証に通らないときは `reload: ERROR (<エラー文>)` を出し、何も適用しない
+- program 名の昇順に、変わった program を 1 行ずつ `added` / `changed` / `removed` / `resized` で出し、最後に変わらなかった program の数を出す。1 つも変わらなければ `no changes` だけ出す
+- `resized` は `numprocs` だけが変わった program で、行に前後の `numprocs` を出す。残る index のプロセスは再起動しないので、`changed` と語を分け、再起動したかどうかを応答で見分けられるようにする
+- 設定ファイルが読めない、検証に通らない、出力先を開けないときは `reload: ERROR (<エラー文>)` を出し、何も適用しない。`<エラー文>` は起動時の設定エラーと同じ文面（`taskmasterd.yaml: line 4: unknown field "cmdd"`）
 - 応答は差分を適用し始めた時点で返す。`changed` の program が止まって起動し直すのを待たない（[応答を返す時点](#応答を返す時点)）
+- どのプロセスを止め、どのプロセスを起動したかは応答に出さない。`status` か、イベントログの `by=reload` の行で見る
 - 本家の `update` と同じ形で、語は `available` / `changed` / `disappeared` から変えている。`available` は本家では「読んだが、まだ追加していない」を意味し、taskmaster の `reload` は読んだ時点で追加まで済ませるから
+
+差分の分け方と、状態ごとに何をするかは[設定の再読み込み](Config-Reload)。
 
 ## `quit` と Ctrl-D
 

@@ -8,6 +8,7 @@
 > このページは課題文の日本語訳。実装の説明は次のページにある。
 >
 > - [プロセスのライフサイクル](Process-Lifecycle)（状態機械・再起動・停止・shutdown）
+> - [設定の再読み込み](Config-Reload)（SIGHUP と `reload`・差分の分け方・状態ごとの動作）
 > - [並行モデル](Concurrency-Model)（単一ライター・世代番号・watcher）
 > - [クラス図](Class-Diagram)
 > - [出力の多重化](Output-Multiplexing)（pipe・pump・Sink・view）

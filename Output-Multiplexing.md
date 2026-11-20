@@ -110,9 +110,9 @@ mutex が要るのは `sink` と `view` の側（複数の `pump` が同じ宛�
 ```mermaid
 flowchart TD
     S["Controller"]
-    G["ProgramGroup app<br/>寿命: reload まで"]
+    G["ProgramGroup app<br/>寿命: app が changed / resized / removed になる reload まで"]
     SO2["sink × 2<br/>宛先パスごとに 1 つ<br/>寿命: taskmasterd の終了まで"]
-    A0["Process app:0<br/>寿命: numprocs 変更まで<br/>state / gen"]
+    A0["Process app:0<br/>寿命: index が設定から消えて STOPPED に入るまで<br/>state / gen"]
     A1["Process app:1"]
     W0["pipe × 2<br/>pump × 2<br/>cmd<br/>寿命: 1 世代"]
     W1["pipe × 2<br/>pump × 2<br/>cmd"]
@@ -131,6 +131,9 @@ flowchart TD
 `sink` を Process に持たせると、`numprocs` 個の `sink` が同じファイルに書き込み、書き手が複数に戻って行が壊れる。`sink` を Process より上の層に置くのはこのため。所有するのは `Controller` の `map[宛先パス]*sink`。`ProgramGroup` は自分のパスしか知らず重複を判定できないので、同じパスを 1 つにまとめるのはレジストリ側で、`ProgramGroup` はそこから引いたポインタを持つ（同じパスなら `stdout` と `stderr` は同一）。
 
 `sink` は途中では閉じず、taskmasterd が終わるときに 1 つずつ `Close` する（残りをフラッシュしてから閉じる）。途中で閉じない理由は 2 つある。fd は 11 program × 2 = 22 本（`configs/taskmasterd.yaml` の 12 program のうち、`silent` は破棄なので `sink` を持たない）で、`ulimit -n` に比べれば無視できる。また、参照カウントで管理すると pump の寿命管理が Controller に入り込み、「所有者は 1 つ」という原則が崩れる。
+
+reload で program が消えても、出力先が変わっても、それまでの `sink` は閉じない。消えた program の子は `STOPPING` の間も書き続けるので、閉じてよい時点を知るには子と pump が全部終わったことを数える必要があり、参照カウントと同じ問題になる。
+reload の前後で `ProgramGroup` が作り直されても、同じパスなら同じ `sink` を引くので、`numprocs` だけを増やした program の既存のプロセスと新しいプロセスは 1 つの `sink` に書く（[設定の再読み込み](Config-Reload)）。
 
 ## 2 層の書式
 

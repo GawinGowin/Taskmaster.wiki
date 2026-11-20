@@ -17,6 +17,7 @@ taskmasterd が「何が起きたか」を 1 行ずつ追記するファイル�
 |---|---|---|
 | **ERROR** | `msg=transition` `to=FATAL` | 起動を諦めた。シェルで `start` するまで再び起動しない |
 | **ERROR** | `msg=signal_error`（`err` が `no such process` 以外） | 停止シグナルか `SIGKILL` を送れなかった |
+| **ERROR** | `msg=reload`（`err` あり） | 設定ファイルを読めなかった、検証に通らなかった、出力先を開けなかった。何も適用していない |
 | **WARN** | `msg=transition` `to=BACKOFF` | 起動に失敗した。`delay` があれば再試行、無ければ直後に `→ FATAL` |
 | **WARN** | `msg=transition` `to=EXITED` `expected=false` | 動いていたプロセスが予期せず死んだ |
 | **WARN** | `msg=kill` | `stoptime` を過ぎても止まらないので `SIGKILL` を送った |
@@ -48,7 +49,7 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 | `cmd` | INFO | シェルから shutdown の要求を受けた（[下記](#cmd-の-action)） | `cmd` `action` `reason` |
 | `signal_error` | INFO / **ERROR** | 停止シグナルか `SIGKILL` を送れなかった。相手がもういない（`err="no such process"`）なら INFO、それ以外は ERROR | `id` `gen` `pid` `signal` `err` |
 | `exit` | INFO | `Run()` から戻った。全 program が終端状態 | `self` |
-| `reload` | INFO | `SIGHUP` かシェルの `reload` で設定を読み直した | （未定） |
+| `reload` | INFO / **ERROR** | `SIGHUP` かシェルの `reload` で設定を読み直し、差分を出した。続けて差分を適用した `transition` の行（`by=reload`）が来る。読めなかったときは ERROR で、何も適用しない（[設定の再読み込み](Config-Reload)） | `by` `added` `changed` `removed` `resized` `unchanged`。失敗は `by` `err` |
 
 ### signal の action
 
@@ -56,7 +57,8 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 |---|---|---|
 | 初回の `SIGINT` / `SIGTERM`（`signal=2` / `signal=15`） | `shutdown` | — |
 | 2 回目以降の `SIGINT` / `SIGTERM` | `ignore` | `already_shutting_down` |
-| `SIGHUP` | `reload` | — |
+| shutdown 中でないときの `SIGHUP`（`signal=1`） | `reload` | — |
+| shutdown 中の `SIGHUP` | `ignore` | `already_shutting_down` |
 
 ### cmd の action
 
@@ -179,13 +181,15 @@ grep to=BACKOFF run.log                                          # 起動失敗�
 | `from` / `to` | string | 7 状態の名前（`STOPPED` `STARTING` `RUNNING` `BACKOFF` `STOPPING` `EXITED` `FATAL`） | `transition` |
 | `exitcode` | int | 自分で exit した終了コード | 死んだ `transition` |
 | `signal` | int | シグナル番号（`9` = `SIGKILL`、`15` = `SIGTERM`）。意味は `msg` で決まり、死因（`transition`）、送ったもの（`kill` `signal_error`）、受けたもの（`signal`）のどれか | 左記 |
-| `err` | string | OS のエラー文。exec 失敗・`wait` 失敗・`kill(2)` 失敗 | `→ BACKOFF`、`→ EXITED`、`signal_error` |
+| `err` | string | OS のエラー文（exec 失敗・`wait` 失敗・`kill(2)` 失敗）か、設定エラーの文 | `→ BACKOFF`、`→ EXITED`、`signal_error`、`reload` |
 | `expected` | bool | 終了コードが `exitcodes` に載っていたか。シグナル死と `err` は常に `false` | `→ EXITED` |
 | `retries` / `startretries` | int | 連続した起動失敗の回数と、その上限（設定値） | `→ BACKOFF`、`→ FATAL` |
 | `delay` | duration | 次の起動までの待ち時間 | `→ BACKOFF`（再試行するときだけ） |
 | `starttime` | int | 起動成功と見なした稼働秒数（設定値） | `→ RUNNING` |
 | `stopsignal` / `stoptime` | int / int | 送った停止シグナルの番号と、`SIGKILL` までの猶予秒数（設定値） | `→ STOPPING`、`kill`（`stoptime` のみ） |
-| `by` | string | 誰が起動したか、誰が止めたか。`shutdown`（taskmasterd の終了）、`shell`（制御シェルの `start` / `stop` / `restart` と、起動の予約による起動。予約は `restart` と `STOPPING` 中の `start` が立てる）、`reload`（設定から消えた）。自動の起動（autostart、autorestart、backoff の再試行）には付けない | `→ STARTING`、`→ STOPPING`、`BACKOFF → STOPPED` |
+| `by` | string | 遷移の行では、誰が起動したか、誰が止めたか。`shutdown`（taskmasterd の終了）、`shell`（制御シェルの `start` / `stop` / `restart`）、`reload`（設定の再読み込みで足した、変えた、消した）。起動の予約による起動には、予約を立てた側の値を付ける。起動時の autostart、autorestart、backoff の再試行には付けない。`reload` の行では、reload を始めたもの（`signal` か `shell`） | `→ STARTING`、`→ STOPPING`、`BACKOFF → STOPPED`、`reload` |
+| `added` / `changed` / `removed` / `resized` | string | 差分の種類ごとの program 名。昇順にカンマで区切る（`added=a,b`）。その種類が無ければ属性ごと出さない | `reload` |
+| `unchanged` | int | 変わらなかった program の数。0 でも出す | `reload` |
 | `cmd` | string | シェルから受けた要求の名前。`quit` と Ctrl-D のどちらも `quit` | `cmd` |
 | `action` / `reason` | string | 受けたシグナルや要求への対応と、無視した理由 | `signal`、`cmd` |
 | `self` | int | taskmasterd 自身の pid | `startup`、`exit` |
@@ -208,7 +212,7 @@ grep to=BACKOFF run.log                                          # 起動失敗�
 | キーの名前 | 設定ファイルに同じ概念があるものは設定のキー名をそのまま使う（`exitcode` `startretries` `starttime` `stopsignal` `stoptime`） | 設定を書いた人がログを説明なしで読める |
 | シグナルの表記 | 番号 | 設定の `stopsignal` が番号でも書けるのと同じ語彙で、`kill -9` とも揃う。名前表を持たずに済み、死因がどのシグナルでも出せる |
 | 時刻 | ローカルタイムゾーン、ミリ秒（slog の既定） | 後からファイルを読んだとき何日の何時か分かる。起動からの経過秒は捨てる（`startup` の行から引ける） |
-| レベル | `→ FATAL` は ERROR、`→ BACKOFF` と `expected=false` の `→ EXITED` と `kill` は WARN | WARN 以上を拾うだけで「何かがうまくいっていない行」が全部揃うようにする |
+| レベル | `→ FATAL` と失敗した `reload` は ERROR、`→ BACKOFF` と `expected=false` の `→ EXITED` と `kill` は WARN | WARN 以上を拾うだけで「何かがうまくいっていない行」が全部揃うようにする |
 | 書き込む場所 | 遷移は `to()` の 1 か所。遷移でない出来事は別の箇所で書く。どちらも書くのは `Run()` のループと、その前後の `main` だけ | 状態を変える場所とログを書く場所が一致すれば書き漏れが無い（[後述](#書き手は-1-本)） |
 | 標準出力 | 出さない。ファイルだけ | 標準出力は制御シェルのもの。端末で見たいなら別端末で `tail -f` するか、`-l /dev/stderr` |
 | pid | `spawn` 行で出し、プロセスが存在する状態から出る遷移行にも付ける | `numprocs > 1` の出力ファイルは全プロセスで共有するので、混ざった行の pid から `name:index` を引くのはこのログの仕事。pid は OS に再利用されるので生存区間（起点と終点）が要る |
@@ -262,4 +266,3 @@ grep to=BACKOFF run.log                                          # 起動失敗�
 
 - ローテーション、レベルの切り替え、標準出力へのミラー
 - メール / HTTP / syslog への通知（ボーナス。`to()` から呼ぶ部分を小さく保っておけば、出力先を 1 つ足すだけで済む。フィルタは `level` と `expected=false` で掛けられる）
-- `reload` の属性（reload と一緒に決める）

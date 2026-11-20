@@ -8,17 +8,17 @@ taskmasterd が子プロセス 1 つをどう扱うか。状態は 7 つで、�
 ```mermaid
 stateDiagram-v2
     [*] --> STOPPED
-    STOPPED --> STARTING: autostart（起動時）／シェルの start・restart／起動の予約
+    STOPPED --> STARTING: autostart（起動時）／シェルの start・restart／reload／起動の予約
     STARTING --> RUNNING: starttime 秒動き続けた
     STARTING --> BACKOFF: その前に死んだ／exec に失敗した（起動失敗）
     BACKOFF --> STARTING: 待ち時間が過ぎた
     BACKOFF --> FATAL: 失敗が startretries 回を超えた
-    BACKOFF --> STOPPED: shutdown／シェルの stop・restart（再試行の取り消し）
+    BACKOFF --> STOPPED: shutdown／シェルの stop・restart／reload（再試行の取り消し）
     RUNNING --> EXITED: 死んだ
-    EXITED --> STARTING: autorestart の条件に合った／シェルの start・restart
-    FATAL --> STARTING: シェルの start・restart
-    STARTING --> STOPPING: shutdown／シェルの stop・restart
-    RUNNING --> STOPPING: shutdown／シェルの stop・restart
+    EXITED --> STARTING: autorestart の条件に合った／シェルの start・restart／reload
+    FATAL --> STARTING: シェルの start・restart／reload
+    STARTING --> STOPPING: shutdown／シェルの stop・restart／reload
+    RUNNING --> STOPPING: shutdown／シェルの stop・restart／reload
     STOPPING --> STOPPED: 死んだ（stoptime を過ぎていれば SIGKILL 後）
 ```
 
@@ -88,16 +88,16 @@ taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る�
 
 ループを抜けるのは shutdown のときだけ。**全 program が自然に終わっても taskmasterd は終わらず、次のシグナルを待ち続ける**。
 2 回目の `SIGINT` / `SIGTERM` は `msg=signal action=ignore reason=already_shutting_down` を書いて無視する。`SIGHUP` は shutdown ではなく
-設定の再読み込み（reload）の合図で、`msg=signal action=reload` を書いて差分を適用する（[本家と違えるところ](Differences-From-Supervisord)）。
+設定の再読み込み（reload）の合図で、`msg=signal action=reload` を書いて差分を適用する（[設定の再読み込み](Config-Reload)）。shutdown 中の `SIGHUP` は `action=ignore reason=already_shutting_down` を書いて無視する。
 
 ## シェルからの操作
 
-シェルの `start` / `stop` / `restart` も、上の図の遷移だけを使う。新しい状態は増やさない。
+シェルの `start` / `stop` / `restart` と、設定の再読み込み（[reload](Config-Reload)）も、上の図の遷移だけを使う。新しい状態は増やさない。
 
 - シェルからの起動は、`retries` を 0 に戻してから `start()` を呼ぶ。`retries` は自動の再試行の連続失敗を数えるもので、手で起動し直したら数え直す
-- `restart` と、`STOPPING` 中の `start` は、プロセスに予約（`startAfterStop`）を立てる。`STOPPED` に入った時点で予約が立っていれば、外して起動する。`stop` と shutdown は予約を外す
-- 予約を見るのは `STOPPING → STOPPED` の遷移だけ。`STOPPED` へのもう 1 つの入り方である `BACKOFF → STOPPED` を通るのは shutdown と `stop` と `restart` で、
-  shutdown と `stop` は予約を外し、`restart` は予約を経由せずにその場で起動する
+- `restart` と、`STOPPING` 中の `start` と、設定が変わったプロセスへの reload は、プロセスに予約（`startAfterStop`）を立てる。`STOPPED` に入った時点で予約が立っていれば、外して起動する。`stop` と shutdown は予約を外す
+- 予約を見るのは `STOPPING → STOPPED` の遷移だけ。`STOPPED` へのもう 1 つの入り方である `BACKOFF → STOPPED` を通るのは shutdown と `stop` と `restart` と reload で、
+  shutdown と `stop` と、設定から消えたプロセスへの reload は予約を外す。`restart` と、設定が変わったプロセスへの reload は、予約を経由せずにその場で起動する
 - 応答は遷移を 1 つ進めた直後に返し、`RUNNING` や `STOPPED` になるまで待たない
 
 状態ごとに何をするかの表と、端末に出す文面は[シェルのコマンドと出力](Shell-Commands#start--stop--restart)。

@@ -1,0 +1,146 @@
+# 設定の再読み込み
+
+SIGHUP かシェルの `reload` を受けたとき、taskmasterd が設定ファイルを読み直して何を変えるか。
+課題文 V は「再読み込みで変更されていないプロセスを再起動してはいけない」と求めているので、差分のあるプロセスにだけ触る。
+意味は本家 supervisorctl の `update` に近く、本家の SIGHUP（全プロセスを止めて起動し直す）とは違う（[本家と違えるところ](Differences-From-Supervisord)）。
+
+状態遷移は[プロセスのライフサイクル](Process-Lifecycle)の図にあるものだけを使い、reload のための状態は足さない。
+シェルに出す行は[シェルのコマンドと出力](Shell-Commands#reload)、ログの行は[イベントログ](Event-Log)。
+
+## 流れ
+
+SIGHUP もシェルの `reload` も、ループの中の同じ関数 `reload(by)` を通る。`by` は `signal` か `shell`。
+
+1. shutdown 中なら何もしない。シェルには `reload: ERROR (shutting down)` を返し、SIGHUP なら `msg=signal action=ignore reason=already_shutting_down` を書く
+2. 起動時に `-c` で受けたパスの設定ファイルを `config.Load` で読む
+3. 今の設定と新しい設定を program ごとに比べ、5 種類に分ける（[差分の分け方](#差分の分け方)）
+4. 新しい設定の出力先（`stdout` / `stderr`）を `sinkFor` で開く
+5. `msg=reload` を 1 行書く
+6. program 名の昇順に差分を適用する（[プロセスごとの動作](#プロセスごとの動作)）
+7. 補完の候補（program 名と `numprocs`）を作り直し、`publishNames()` で差し替える
+8. シェルから受けたときは、応答の行を返す
+
+2〜4 のどこかで失敗したら、何も適用せずに `msg=reload` を ERROR で書き、シェルには `reload: ERROR (<エラー文>)` を返す。
+失敗しうる処理（読み込み、検証、出力先を開く）を適用より前に済ませるのは、適用の途中で失敗すると、一部の program だけが新しい設定になった状態が残るから。
+4 で開いた `Sink` は、失敗してもレジストリに残り、taskmasterd の終了時に閉じる（[出力の多重化](Output-Multiplexing#所有と寿命)）。
+
+- 設定ファイルのパスは reload で変えられない。`Controller` が `New` で受けたパスを持ち続ける
+- ファイルを読むのはループの中。読んでいる間に届いたイベントは channel（バッファ 64）にたまり、読み終わってから処理する
+- 応答は 6 を始めた時点で返す。changed の program のプロセスが止まって起動し直すのを待たない（[応答を返す時点](Shell-Commands#応答を返す時点)）
+- 1 回の reload は 1 つのイベントの処理の中で終わるので、ほかの要求から「reload の途中」の状態は見えない
+
+## 差分の分け方
+
+| 種類 | 条件 |
+|---|---|
+| added | 新しい設定にだけある |
+| removed | 今の設定にだけある |
+| resized | 両方にあり、`numprocs` だけが違う |
+| changed | 両方にあり、`numprocs` 以外のどれかが違う |
+| unchanged | 両方にあり、すべて同じ |
+
+`config.Program` の値を `reflect.DeepEqual` で比べる。
+`cmd` / `workingdir` / `stdout` / `stderr` の `${VAR}` はパースの時点で展開済みなので、展開後の値で比べることになる。
+resized かどうかは、両方の `Numprocs` を 0 にしたコピーを比べて判定する。
+
+`DeepEqual` が「違う」と判定するが、意味は同じ書き方が 2 つある。どちらもパースの時点でそろえ、比較の側では特別扱いしない。
+
+- `exitcodes: [0, 2]` と `[2, 0]`。`ExitCodes` の `UnmarshalYAML` が昇順に並べ替える
+- `env:`（値なし、nil）と `env: {}`（空の map）。`Program` の `UnmarshalYAML` が空の `env` を nil にする
+
+差分を出すのは `config.Diff(old, new)`。program 名の昇順に並んだ `[]config.Change` を返す純関数で、`Change` は program 名、種類、前後の `numprocs` を持つ。
+シェルの応答の行とイベントログの行は、どちらもこの列から作る。ループを動かさずに、2 つの設定の組から差分をテーブルテストで確かめられる。
+
+## プロセスごとの動作
+
+### removed
+
+program を `groups` と `order` からすぐ外す。`status` にも補完の候補にも出なくなる。そのうえで、全プロセスに `stop(by=reload)` を呼ぶ。
+
+| 状態 | 動作 |
+|---|---|
+| `STARTING` / `RUNNING` | 停止シグナルを送る。`STOPPED` に入ったら `byID` から外す |
+| `BACKOFF` | 再試行を取り消して `STOPPED` にし、`byID` から外す |
+| `STOPPING` | 予約があれば外す。`STOPPED` に入ったら `byID` から外す |
+| `STOPPED` / `EXITED` / `FATAL` | `byID` から外す |
+
+`byID` に `STOPPED` まで残すのは、子の `evExited` と `evStopTimeout` を `byID` で引くから。
+先に外すと、`stoptime` を過ぎても `SIGKILL` を送らず、`STOPPING → STOPPED` の行も書かれない。
+
+shutdown の完了判定（`isAllTerminal`）は `groups` ではなく `byID` を回す。
+`groups` を回すと、外した program のプロセスが `STOPPING` のまま shutdown が終わり、子が ppid=1 で残る。
+
+### added / changed
+
+新しい `numprocs` までの各 index について、プロセスの spec を新しい設定に差し替える。
+`name:index` のプロセスがすでに `byID` にあれば、作らずにそれを使う。changed の program はすべてこれに当たる。
+removed で止めている途中の program を次の reload で足し直したときも、これに当たる。`byID` に無ければ `STOPPED` のプロセスを作る。
+
+| 状態 | 動作 |
+|---|---|
+| `STARTING` / `RUNNING` | 古い spec で停止シグナルを送ってから spec を差し替え、予約を立てる |
+| `BACKOFF` | 再試行を取り消して `STOPPED` にし、spec を差し替え、`retries` を 0 に戻して起動する |
+| `STOPPING`（予約あり） | spec を差し替える。予約はそのまま |
+| `STOPPING`（予約なし） | spec を差し替える。新しい `autostart` が true なら予約を立てる |
+| `STOPPED` / `EXITED` / `FATAL` | spec を差し替える。新しい `autostart` が true なら `retries` を 0 に戻して起動する |
+
+**動いていたプロセスは `autostart` によらず新しい spec で起動し直し、止まっていたプロセスは新しい `autostart` に従う。**
+動いていたプロセスとは `STARTING` / `RUNNING` / `BACKOFF` と、予約のある `STOPPING`。
+作ったばかりのプロセスは `STOPPED` なので、added は常に「止まっていた」側に入る。added と changed で規則を分けずに済む。
+
+- 停止シグナルは spec を差し替える前に送る。`stopsignal` と `stoptime` は、止める子を起動したときの値になる
+- 予約は `restart` と同じ `startAfterStop` で、`STOPPED` に入った時点で起動する（[プロセスのライフサイクル](Process-Lifecycle#シェルからの操作)）
+- changed で `numprocs` も減ったときは、新しい `numprocs` 以上の index を removed と同じ規則で止める
+- `ProgramGroup` は新しく作り、残る index の `Process` はポインタのまま移す
+
+### resized
+
+`numprocs` を減らした分の index は removed と同じ規則で止め、増やした分の index は added と同じ規則で起動する。
+残る index のプロセスは状態に触らず、spec だけを差し替える。違うのは `Numprocs` だけなので、子の動き方は変わらない。
+
+`2 → 4` なら、`:0` と `:1` は同じ pid のまま動き続け、`:2` と `:3` が `autostart` に従って起動する。`4 → 2` なら `:2` と `:3` を止め、`:0` と `:1` には触らない。
+
+### unchanged
+
+何もしない。spec も差し替えない。
+
+## プロセスを作り直さない理由
+
+changed のプロセスを作り直すと、新しい `Process` の `gen` は 0 から数え直しになる。
+古い `app:0`（gen 1）に停止シグナルを送った直後に新しい `app:0` を作って起動すると、新しいほうも gen 1 の `STARTING` になる。
+古い子が死んで届く `evExited{id: "app:0", gen: 1}` は新しいプロセスとの照合を通り、新しい子は生きているのに起動失敗として扱われる（[世代番号](Concurrency-Model#世代番号gen)）。
+
+`Process` を使い回せば、1 つの ID の `gen` は reload をまたいでも増え続ける。
+古い子の `evExited` は、`STOPPING` の間に同じ `gen` で届いて `STOPPED` への遷移になり、予約による起動で `gen` が 1 つ進む。
+
+`Process` の寿命は、その index が設定から消え、`STOPPED` に入るまで。
+
+## 予約と `by`
+
+reload が起動・停止したプロセスの `msg=transition` には `by=reload` を付ける。added のプロセスの起動も、`autostart` の値で起動するが `by=reload` にする。起動のきっかけは reload だから。
+
+予約による起動の `by` は、予約を立てた側にする。そのため `startAfterStop` は、立てた側の `by`（`shell` か `reload`）を持つ文字列にする。空なら予約なし。
+`restart` で立てた予約を reload が引き継いだとき（changed の program で `STOPPING`・予約あり）は、`shell` のまま残す。
+
+## イベントログの例
+
+```
+level=INFO msg=signal signal=1 action=reload
+level=INFO msg=reload by=signal added=newprog changed=workers removed=oldprog resized=batch unchanged=11
+level=INFO msg=transition id=batch:2 from=STOPPED to=STARTING gen=1 by=reload
+level=INFO msg=transition id=batch:3 from=STOPPED to=STARTING gen=1 by=reload
+level=INFO msg=transition id=newprog:0 from=STOPPED to=STARTING gen=1 by=reload
+level=INFO msg=transition id=oldprog:0 from=RUNNING to=STOPPING gen=1 pid=48230 stopsignal=15 stoptime=10 by=reload
+level=INFO msg=transition id=workers:0 from=RUNNING to=STOPPING gen=2 pid=48231 stopsignal=15 stoptime=10 by=reload
+level=INFO msg=transition id=oldprog:0 from=STOPPING to=STOPPED gen=1 pid=48230 signal=15
+level=INFO msg=transition id=workers:0 from=STOPPING to=STOPPED gen=2 pid=48231 signal=15
+level=INFO msg=transition id=workers:0 from=STOPPED to=STARTING gen=3 by=reload
+```
+
+（`time=` と `msg=spawn` の行は省いた。pid は説明用）
+
+読めなかったときは、ERROR の 1 行だけが出る。
+
+```
+level=ERROR msg=reload by=shell err="taskmasterd.yaml: line 4: unknown field \"cmdd\""
+```
