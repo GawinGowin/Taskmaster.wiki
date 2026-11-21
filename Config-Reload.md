@@ -48,10 +48,16 @@ SIGHUP もシェルの `reload` も、ループの中の同じ関数 `reload(by)
 `cmd` / `workingdir` / `stdout` / `stderr` の `${VAR}` はパースの時点で展開済みなので、展開後の値で比べることになる。
 resized かどうかは、両方の `Numprocs` を 0 にしたコピーを比べて判定する。
 
-`DeepEqual` が「違う」と判定するが、意味は同じ書き方が 2 つある。どちらもパースの時点でそろえ、比較の側では特別扱いしない。
+`DeepEqual` が「違う」と判定するが、意味は同じ書き方が 3 つある。どれもパースの時点でそろえ、比較の側では特別扱いしない。
 
 - `exitcodes: [0, 2]` と `[2, 0]`。`ExitCodes` の `UnmarshalYAML` が昇順に並べ替える
 - `env:`（値なし、nil）と `env: {}`（空の map）。`Program` の `UnmarshalYAML` が空の `env` を nil にする
+- `exitcodes:`（値なし）と、`exitcodes` を書かないとき。yaml.v3 は値が null の slice を nil にし、`ExitCodes` の `UnmarshalYAML` を呼ばない。
+  `Program` の `UnmarshalYAML` が値のノードの `Tag` が `!!null` の `exitcodes` を見つけたら、既定の `[0]` を残す。
+  ほかのフィールドも値なしでは既定のままなので、値なしの意味がすべてのフィールドで「既定のまま」にそろう
+
+長さ 0 の `exitcodes` は `[]` と書いたときにしか作られないので、nil と空の slice の 2 通りの値は生じない。
+`[]` は「どの終了も予期しない終了」で、本家 supervisord で `exitcodes=` を空にしたときと同じ。
 
 差分を出すのは `config.Diff(old, new)`。program 名の昇順に並んだ `[]config.Change` を返す純関数で、`Change` は program 名、種類、前後の `numprocs` を持つ。
 シェルの応答の行とイベントログの行は、どちらもこの列から作る。ループを動かさずに、2 つの設定の組から差分をテーブルテストで確かめられる。
