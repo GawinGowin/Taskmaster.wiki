@@ -53,9 +53,10 @@ resized かどうかは、両方の `Numprocs` を 0 にしたコピーを比べ
 - `exitcodes: [0, 2]` と `[2, 0]`。`ExitCodes` の `UnmarshalYAML` が昇順に並べ替える
 - `env:`（値なし、nil）と `env: {}`（空の map）。`Program` の `UnmarshalYAML` が空の `env` を nil にする
 - `exitcodes:`（値なし）と、`exitcodes` を書かないとき。yaml.v3 は値が null の slice を nil にし、`ExitCodes` の `UnmarshalYAML` を呼ばない。
-  `Program` の `UnmarshalYAML` が値のノードの `Tag` が `!!null` の `exitcodes` を見つけたら、既定の `[0]` を残す。
+  `Program` の `UnmarshalYAML` は、`Decode` のあとで `Exitcodes` が nil なら既定の `[0]` に戻す。
   ほかのフィールドも値なしでは既定のままなので、値なしの意味がすべてのフィールドで「既定のまま」にそろう
 
+`Decode` のあとで `Exitcodes` が nil になるのは、値なしで書いたときだけ。書かなければ初期値の `[0]` が残り、`ExitCodes` の `UnmarshalYAML` は `[]` でも nil でない空の slice を返す。
 長さ 0 の `exitcodes` は `[]` と書いたときにしか作られないので、nil と空の slice の 2 通りの値は生じない。
 `[]` は「どの終了も予期しない終了」で、本家 supervisord で `exitcodes=` を空にしたときと同じ。
 
