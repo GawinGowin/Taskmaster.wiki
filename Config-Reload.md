@@ -31,13 +31,18 @@ SIGHUP もシェルの `reload` も、ループの中の同じ関数 `reload(by)
 
 ## 差分の分け方
 
+差分は program ごとに出す。program の同一性は、`Config.Programs` のキーである program 名だけで決める。
+次の表の「両方」は、今の設定と新しい設定の `Programs` を指す。
+
 | 種類 | 条件 |
 |---|---|
-| added | 新しい設定にだけある |
-| removed | 今の設定にだけある |
-| resized | 両方にあり、`numprocs` だけが違う |
-| changed | 両方にあり、`numprocs` 以外のどれかが違う |
-| unchanged | 両方にあり、すべて同じ |
+| added | program 名が新しい設定にだけある |
+| removed | program 名が今の設定にだけある |
+| resized | program 名が両方にあり、`numprocs` だけが違う |
+| changed | program 名が両方にあり、`numprocs` 以外のどれかが違う |
+| unchanged | program 名が両方にあり、すべて同じ |
+
+名前だけを変えた program は、旧名が removed、新名が added になる。`cmd` を書き換えても、名前が同じなら changed になる。
 
 `config.Program` の値を `reflect.DeepEqual` で比べる。
 `cmd` / `workingdir` / `stdout` / `stderr` の `${VAR}` はパースの時点で展開済みなので、展開後の値で比べることになる。
