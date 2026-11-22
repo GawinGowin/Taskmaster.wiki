@@ -11,22 +11,28 @@ SIGHUP かシェルの `reload` を受けたとき、taskmasterd が設定ファ
 
 SIGHUP もシェルの `reload` も、ループの中の同じ関数 `reload(by)` を通る。`by` は `signal` か `shell`。
 
-1. shutdown 中なら何もしない。シェルには `reload: ERROR (shutting down)` を返し、SIGHUP なら `msg=signal action=ignore reason=already_shutting_down` を書く
-2. 起動時に `-c` で受けたパスの設定ファイルを `config.Load` で読む
-3. 今の設定と新しい設定を program ごとに比べ、5 種類に分ける（[差分の分け方](#差分の分け方)）
-4. 新しい設定の出力先（`stdout` / `stderr`）を `sinkFor` で開く
-5. `msg=reload` を 1 行書く
-6. program 名の昇順に差分を適用する（[プロセスごとの動作](#プロセスごとの動作)）
-7. 補完の候補（program 名と `numprocs`）を作り直し、`publishNames()` で差し替える
-8. シェルから受けたときは、応答の行を返す
+shutdown 中かどうかは、`reload(by)` を呼ぶ前に呼び出し元が判定し、shutdown 中なら `reload(by)` を呼ばない。
+SIGHUP は `evSignal` の分岐で判定し、shutdown 中なら `msg=signal signal=1 action=ignore reason=already_shutting_down` を、そうでなければ `msg=signal signal=1 action=reload` を書く。
+シェルの `reload` は要求を処理する側で判定し、shutdown 中なら `reload: ERROR (shutting down)` を返す。ログは書かない。shutdown 中の `start` / `restart` と同じ扱い。
+判定を `reload(by)` の中に置かないのは、shutdown 中の出力先が入口ごとに違い（SIGHUP はイベントログ、シェルは応答）、`reload(by)` の中で `by` によって分けることになるから。
 
-2〜4 のどこかで失敗したら、何も適用せずに `msg=reload` を ERROR で書き、シェルには `reload: ERROR (<エラー文>)` を返す。
+`reload(by)` は次の順に処理する。
+
+1. 起動時に `-c` で受けたパスの設定ファイルを `config.Load` で読む
+2. 今の設定と新しい設定を program ごとに比べ、5 種類に分ける（[差分の分け方](#差分の分け方)）
+3. 新しい設定の出力先（`stdout` / `stderr`）を `sinkFor` で開く
+4. `msg=reload` を 1 行書く
+5. program 名の昇順に差分を適用する（[プロセスごとの動作](#プロセスごとの動作)）
+6. 補完の候補（program 名と `numprocs`）を作り直し、`publishNames()` で差し替える
+7. 応答の行を返す。SIGHUP から呼んだときは、呼び出し元が捨てる
+
+1〜3 のどこかで失敗したら、何も適用せずに `msg=reload` を ERROR で書き、シェルには `reload: ERROR (<エラー文>)` を返す。
 失敗しうる処理（読み込み、検証、出力先を開く）を適用より前に済ませるのは、適用の途中で失敗すると、一部の program だけが新しい設定になった状態が残るから。
-4 で開いた `Sink` は、失敗してもレジストリに残り、taskmasterd の終了時に閉じる（[出力の多重化](Output-Multiplexing#所有と寿命)）。
+3 で開いた `Sink` は、失敗してもレジストリに残り、taskmasterd の終了時に閉じる（[出力の多重化](Output-Multiplexing#所有と寿命)）。
 
 - 設定ファイルのパスは reload で変えられない。`Controller` が `New` で受けたパスを持ち続ける
 - ファイルを読むのはループの中。読んでいる間に届いたイベントは channel（バッファ 64）にたまり、読み終わってから処理する
-- 応答は 6 を始めた時点で返す。changed の program のプロセスが止まって起動し直すのを待たない（[応答を返す時点](Shell-Commands#応答を返す時点)）
+- 応答は 5 を始めた時点で返す。changed の program のプロセスが止まって起動し直すのを待たない（[応答を返す時点](Shell-Commands#応答を返す時点)）
 - 1 回の reload は 1 つのイベントの処理の中で終わるので、ほかの要求から「reload の途中」の状態は見えない
 
 ## 差分の分け方
