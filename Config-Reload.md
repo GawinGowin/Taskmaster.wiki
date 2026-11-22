@@ -144,7 +144,7 @@ reload が起動・停止したプロセスの `msg=transition` には `by=reloa
 
 ```
 level=INFO msg=signal signal=1 action=reload
-level=INFO msg=reload by=signal added=newprog changed=workers removed=oldprog resized=batch unchanged=11
+level=INFO msg=reload by=signal added=newprog removed=oldprog resized=batch changed=workers unchanged=11
 level=INFO msg=transition id=batch:2 from=STOPPED to=STARTING gen=1 by=reload
 level=INFO msg=transition id=batch:3 from=STOPPED to=STARTING gen=1 by=reload
 level=INFO msg=transition id=newprog:0 from=STOPPED to=STARTING gen=1 by=reload

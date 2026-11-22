@@ -49,7 +49,7 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 | `cmd` | INFO | シェルから shutdown の要求を受けた（[下記](#cmd-の-action)） | `cmd` `action` `reason` |
 | `signal_error` | INFO / **ERROR** | 停止シグナルか `SIGKILL` を送れなかった。相手がもういない（`err="no such process"`）なら INFO、それ以外は ERROR | `id` `gen` `pid` `signal` `err` |
 | `exit` | INFO | `Run()` から戻った。全 program が終端状態 | `self` |
-| `reload` | INFO / **ERROR** | `SIGHUP` かシェルの `reload` で設定を読み直し、差分を出した。続けて差分を適用した `transition` の行（`by=reload`）が来る。読めなかったときは ERROR で、何も適用しない（[設定の再読み込み](Config-Reload)） | `by` `added` `changed` `removed` `resized` `unchanged`。失敗は `by` `err` |
+| `reload` | INFO / **ERROR** | `SIGHUP` かシェルの `reload` で設定を読み直し、差分を出した。続けて差分を適用した `transition` の行（`by=reload`）が来る。読めなかったときは ERROR で、何も適用しない（[設定の再読み込み](Config-Reload)） | `by` `added` `removed` `resized` `changed` `unchanged`。失敗は `by` `err` |
 
 ### signal の action
 
@@ -188,7 +188,7 @@ grep to=BACKOFF run.log                                          # 起動失敗�
 | `starttime` | int | 起動成功と見なした稼働秒数（設定値） | `→ RUNNING` |
 | `stopsignal` / `stoptime` | int / int | 送った停止シグナルの番号と、`SIGKILL` までの猶予秒数（設定値） | `→ STOPPING`、`kill`（`stoptime` のみ） |
 | `by` | string | 遷移の行では、誰が起動したか、誰が止めたか。`shutdown`（taskmasterd の終了）、`shell`（制御シェルの `start` / `stop` / `restart`）、`reload`（設定の再読み込みで足した、変えた、消した）。起動の予約による起動には、予約を立てた側の値を付ける。起動時の autostart、autorestart、backoff の再試行には付けない。`reload` の行では、reload を始めたもの（`signal` か `shell`） | `→ STARTING`、`→ STOPPING`、`BACKOFF → STOPPED`、`reload` |
-| `added` / `changed` / `removed` / `resized` | string | 差分の種類ごとの program 名。昇順にカンマで区切る（`added=a,b`）。その種類が無ければ属性ごと出さない | `reload` |
+| `added` / `removed` / `resized` / `changed` | string | 差分の種類ごとの program 名。昇順にカンマで区切る（`added=a,b`）。その種類が無ければ属性ごと出さない | `reload` |
 | `unchanged` | int | 変わらなかった program の数。0 でも出す | `reload` |
 | `cmd` | string | シェルから受けた要求の名前。`quit` と Ctrl-D のどちらも `quit` | `cmd` |
 | `action` / `reason` | string | 受けたシグナルや要求への対応と、無視した理由 | `signal`、`cmd` |
