@@ -23,7 +23,7 @@ SIGHUP は `evSignal` の分岐で判定し、shutdown 中なら `msg=signal sig
 3. 新しい設定の出力先（`stdout` / `stderr`）を `sinkFor` で開く
 4. `msg=reload` を 1 行書く
 5. program 名の昇順に差分を適用する（[プロセスごとの動作](#プロセスごとの動作)）
-6. 補完の候補（program 名と `numprocs`）を作り直し、`publishNames()` で差し替える
+6. `cfg` を新しい設定に替え、`order` を新しい設定の program 名の昇順で作り直す。補完の候補（program 名と `numprocs`）を作り直し、`publishNames()` で差し替える
 7. 応答の行を返す。SIGHUP から呼んだときは、呼び出し元が捨てる
 
 1〜3 のどこかで失敗したら、何も適用せずに `msg=reload` を ERROR で書き、シェルには `reload: ERROR (<エラー文>)` を返す。
@@ -73,7 +73,8 @@ resized かどうかは、両方の `Numprocs` を 0 にしたコピーを比べ
 
 ### removed
 
-program を `groups` と `order` からすぐ外す。`status` にも補完の候補にも出なくなる。そのうえで、全プロセスに `stop(by=reload)` を呼ぶ。
+program を `groups` からすぐ外し、全プロセスに `stop(by=reload)` を呼ぶ。
+`order` からは、手順 6 で新しい設定から作り直すときに外れる。1 回の reload は 1 つのイベントの処理の中で終わるので、`status` にも補完の候補にもすぐ出なくなる。
 
 | 状態 | 動作 |
 |---|---|
@@ -107,6 +108,8 @@ removed で止めている途中の program を次の reload で足し直した�
 作ったばかりのプロセスは `STOPPED` なので、added は常に「止まっていた」側に入る。added と changed で規則を分けずに済む。
 
 - 停止シグナルは spec を差し替える前に送る。`stopsignal` と `stoptime` は、止める子を起動したときの値になる
+- `stop()` を呼ぶのは `STARTING` / `RUNNING` / `BACKOFF` だけにする。`stop()` は最初に予約を外すので、予約ありの `STOPPING` に呼ぶと、`shell` が立てた予約が `reload` で立て直されて `by` が変わる
+- 予約を立てるのは、予約が空のときだけにする。起動するかどうかは `stop()` を呼ぶ前の状態で決め、予約か起動かは呼んだあとの状態で決める。`STARTING` / `RUNNING` は `stop()` で `STOPPING` になるので予約になり、古い子が生きているうちに新しい子を spawn しない
 - 予約は `restart` と同じ `startAfterStop` で、`STOPPED` に入った時点で起動する（[プロセスのライフサイクル](Process-Lifecycle#シェルからの操作)）
 - changed で `numprocs` も減ったときは、新しい `numprocs` 以上の index を removed と同じ規則で止める
 - `ProgramGroup` は新しく作り、残る index の `Process` はポインタのまま移す
