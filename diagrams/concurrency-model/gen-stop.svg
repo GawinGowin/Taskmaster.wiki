@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="236" viewBox="0 0 880 236" role="img" aria-label="stop() で gen を進めると STOPPING から抜け出せなくなる">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.small{font-size:12px}
+.bar text{font-family:var(--mono);font-size:12px}
+.bad{fill:var(--red-bg);stroke:var(--red)}
+.grid{stroke:var(--border);stroke-dasharray:3 3}
+.dot{fill:var(--blue)}
+.dotr{fill:var(--red)}
+.rt{fill:var(--red)}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="235" rx="8"/>
+<text x="24" y="30" class="muted small">watcher は、起動した時点の gen=1 を持つ。プロセスが死ぬと evExited に gen=1 を載せて送る</text>
+
+<text x="380" y="56" class="small" text-anchor="middle">stop()</text>
+<text x="600" y="56" class="small" text-anchor="middle">プロセスが死ぬ</text>
+<line class="grid" x1="380" y1="62" x2="380" y2="196"/>
+<line class="grid" x1="600" y1="62" x2="600" y2="196"/>
+
+<text x="24" y="84" class="b">gen を進めるのは start() だけ</text>
+<text x="24" y="101" class="muted small">実装</text>
+<g class="bar st-running"><rect class="st-box" x="250" y="70" width="130" height="26" rx="4"/><text class="st-text" x="260" y="87">RUNNING gen=1</text></g>
+<g class="bar st-stopping"><rect class="st-box" x="380" y="70" width="220" height="26" rx="4"/><text class="st-text" x="390" y="87">STOPPING gen=1</text></g>
+<g class="bar st-stopped"><rect class="st-box" x="600" y="70" width="250" height="26" rx="4"/><text class="st-text" x="610" y="87">STOPPED</text></g>
+<circle class="dot" cx="600" cy="83" r="5"/>
+<text x="850" y="114" class="small" text-anchor="end">evExited の gen=1 が Process の gen=1 と一致する。STOPPED にする</text>
+
+<text x="24" y="154" class="b">stop() でも gen を進める</text>
+<text x="24" y="171" class="muted small">採らない案</text>
+<g class="bar st-running"><rect class="st-box" x="250" y="140" width="130" height="26" rx="4"/><text class="st-text" x="260" y="157">RUNNING gen=1</text></g>
+<g class="bar st-stopping"><rect class="st-box" x="380" y="140" width="220" height="26" rx="4"/><text class="st-text" x="390" y="157">STOPPING gen=2</text></g>
+<rect class="bad" x="600" y="140" width="250" height="26" rx="4"/>
+<text x="610" y="157" class="mono small rt">STOPPING gen=2 のまま</text>
+<circle class="dotr" cx="600" cy="153" r="5"/>
+<text x="850" y="184" class="small rt" text-anchor="end">evExited の gen=1 が Process の gen=2 と一致しない。捨てる</text>
+<text x="850" y="216" class="small" text-anchor="end">このプロセスの evExited はもう届かないので、STOPPING から永久に抜け出せなくなる</text>
+</svg>

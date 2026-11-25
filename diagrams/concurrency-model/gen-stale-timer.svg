@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="306" viewBox="0 0 880 306" role="img" aria-label="前の世代の backoff のタイマーが、新しい世代の BACKOFF 中に発火したときの扱い">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.small{font-size:12px}
+.bar text{font-family:var(--mono);font-size:12px}
+.tm{stroke:var(--muted);stroke-width:1.5}
+.dot{fill:var(--muted)}
+.fire{fill:var(--red)}
+.firel{stroke:var(--red);stroke-dasharray:4 3}
+.tick{stroke:var(--muted)}
+.rt{fill:var(--red)}
+.f{padding:0 20px;width:880px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.c{border:1px solid;border-left-width:4px;border-radius:6px;padding:8px 12px;font-size:13px;line-height:1.55}
+.c b{display:block}
+.ok{background:var(--green-bg);border-color:var(--green)}
+.ng{background:var(--red-bg);border-color:var(--red)}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="305" rx="8"/>
+<text x="24" y="32" class="b">シェルの stop → start で BACKOFF を往復したとき</text>
+
+<text x="340" y="60" class="small" text-anchor="middle">stop</text>
+<text x="430" y="60" class="small" text-anchor="middle">start</text>
+<text x="520" y="60" class="small" text-anchor="middle">起動失敗</text>
+<line class="tick" x1="340" y1="64" x2="340" y2="70"/><line class="tick" x1="430" y1="64" x2="430" y2="70"/><line class="tick" x1="520" y1="64" x2="520" y2="70"/>
+
+<text x="24" y="89" class="small">Process の状態と gen</text>
+<g class="bar st-backoff"><rect class="st-box" x="210" y="70" width="130" height="28" rx="4"/><text class="st-text" x="220" y="88">BACKOFF gen=1</text></g>
+<g class="bar st-stopped"><rect class="st-box" x="340" y="70" width="90" height="28" rx="4"/><text class="st-text" x="350" y="88">STOPPED</text></g>
+<g class="bar st-starting"><rect class="st-box" x="430" y="70" width="90" height="28" rx="4"/><text class="st-text" x="440" y="88">STARTING</text></g>
+<g class="bar st-backoff"><rect class="st-box" x="520" y="70" width="330" height="28" rx="4"/><text class="st-text" x="530" y="88">BACKOFF gen=2</text></g>
+
+<text x="24" y="128" class="small">gen=1 の backoff のタイマー</text>
+<line class="tm" x1="210" y1="124" x2="680" y2="124"/><circle class="dot" cx="210" cy="124" r="4"/><circle class="fire" cx="680" cy="124" r="5"/>
+<text x="690" y="128" class="small rt b">発火</text>
+
+<text x="24" y="158" class="small">gen=2 の backoff のタイマー</text>
+<line class="tm" x1="520" y1="154" x2="820" y2="154"/><circle class="dot" cx="520" cy="154" r="4"/><circle class="dot" cx="820" cy="154" r="5"/>
+<text x="814" y="174" class="small muted" text-anchor="end">gen=2 の待ち時間が過ぎる</text>
+
+<line class="firel" x1="680" y1="66" x2="680" y2="119"/>
+<text x="24" y="200" class="small">gen=1 のタイマーが発火したとき、Process はもう gen=2 の BACKOFF にいる。状態は同じ BACKOFF なので、区別できるのは gen だけ</text>
+
+<foreignObject x="0" y="214" width="880" height="84">
+<div xmlns="http://www.w3.org/1999/xhtml" class="x f">
+  <div class="c ok"><b>gen を AfterFunc を呼ぶ前に取り、値で渡す</b><span>イベントには gen=1 が載る。Process の gen は 2 なので、ループは捨てる</span></div>
+  <div class="c ng"><b>クロージャの中で p.Gen() を読む（誤り）</b><span>発火時の gen=2 が載り、照合を通る。待ち時間を待たずに起動する。p.gen を同期なしで読むので data race にもなる</span></div>
+</div>
+</foreignObject>
+</svg>

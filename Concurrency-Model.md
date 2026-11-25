@@ -7,18 +7,7 @@ taskmasterd の中で goroutine がどう分かれ、状態をどう守ってい
 状態（`Process` の `state` / `gen` / `retries`）を書き換えるのは **`Controller.Run()` のループ 1 本だけ**。mutex は使わない。
 ほかの goroutine は「起きたこと」か、シェルからの要求を `events chan event` に送るだけで、状態の読み書きはしない。
 
-```mermaid
-flowchart LR
-    W["watcher goroutine<br/>（プロセスごとに 1 本）"] -->|evExited| CH(["events chan event<br/>バッファ 64"])
-    T1["time.AfterFunc<br/>starttime"] -->|evStartTimeElapsed| CH
-    T2["time.AfterFunc<br/>backoff"] -->|evBackoffElapsed| CH
-    T3["time.AfterFunc<br/>stoptime"] -->|evStopTimeout| CH
-    S["シグナル変換 goroutine<br/>SIGINT / SIGTERM / SIGHUP"] -->|evSignal| CH
-    SH["シェル goroutine"] -->|evRequest| CH
-    CH --> L["Run() のループ<br/>状態を書き換える唯一の場所"]
-    L -->|"to()"| P["Process の state<br/>msg=transition を 1 行書く"]
-    L -.->|"reply（要求ごとの channel）"| SH
-```
+![イベントを送る goroutine とタイマー、events channel、Run() のループの関係](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/concurrency-model/single-writer.svg)
 
 イベントは 6 種類。値を運ぶだけで、振る舞いは持たない（[`event.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/event.go)）。
 
@@ -54,6 +43,8 @@ case evStartTimeElapsed:
 `gen` を進めるのは `start()` だけ。**停止処理で進めてはいけない。**
 `stop()` で進めてから停止シグナルを送ると、そのプロセスの watcher が送る `evExited` まで「世代が違う」と捨てられ、`STOPPING` から永久に抜け出せなくなる。
 
+![stop() で gen を進めると STOPPING から抜け出せなくなる](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/concurrency-model/gen-stop.svg)
+
 タイマーは取り消さない。`stoptime` の前にプロセスが死んでも `evStopTimeout` はあとから届くが、状態が `STOPPING` ではないので捨てられる。
 `BACKOFF` を打ち切って `STOPPED` にしたときも同じで、残っている backoff のタイマーは状態が `BACKOFF` ではないので捨てられる。
 もう一度 `BACKOFF` に戻るには `start()` を通るしかなく、そこで `gen` が進むので、古いタイマーのイベントが新しい世代のものとして扱われることも無い。
@@ -64,6 +55,8 @@ case evStartTimeElapsed:
 `id` と `gen` は `AfterFunc` を呼ぶ前にループで取り、クロージャには値として渡す。クロージャはランタイムの goroutine で発火時に走るので、
 中で `p.Gen()` を読むと発火時の `gen` が載り、照合を必ず通る。ループが書く `p.gen` を同期なしで読むので data race にもなる。
 シェルの `stop` → `start` で `BACKOFF` を往復すると、前の世代の backoff のタイマーが新しい世代の `BACKOFF` 中に発火し、待ち時間を待たずに起動する。
+
+![前の世代の backoff のタイマーが、新しい世代の BACKOFF 中に発火したときの扱い](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/concurrency-model/gen-stale-timer.svg)
 
 ## プロセスの終了は `cmd.Wait()` だけで検出する
 
