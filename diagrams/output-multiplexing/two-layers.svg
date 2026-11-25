@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="300" viewBox="0 0 880 300" role="img" aria-label="同じ 1 行を、ビュー層とファイル層がどう書くか">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.small{font-size:12px}
+.term{fill:var(--surface);stroke:var(--border)}
+.t{font-family:var(--mono);font-size:12.5px}
+.hl{fill:var(--blue-bg);stroke:var(--blue)}
+.a{fill:none;stroke:var(--fg);stroke-width:1.5}
+.h{fill:var(--fg)}.hb{fill:var(--blue)}
+.badge{fill:var(--blue)}
+.bn{fill:#fff;font-size:11px;font-weight:700;text-anchor:middle}
+</style>
+<defs>
+<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="h" d="M0 0L10 5L0 10z"/></marker>
+<marker id="hb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hb" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="frame" x="0.5" y="0.5" width="879" height="299" rx="8"/>
+<text x="30" y="32" class="small muted">子 app:1（pid 4063965）が stderr に書いた 1 行</text>
+<rect class="term" x="30" y="42" width="820" height="34" rx="6"/>
+<text x="210" y="64" class="t">2026-09-12T16:51:47+0900 [app:4063965] tick=3 これは stderr への出力</text>
+
+<path class="a" marker-end="url(#h)" d="M440 76 V104"/>
+<text x="452" y="96" class="small">同じ pump が両方の層に書く</text>
+
+<text x="30" y="126" class="b">ビュー層（人間が読む）</text>
+<rect class="term" x="30" y="136" width="820" height="34" rx="6"/>
+<rect class="hl" x="40" y="143" width="46" height="20" rx="3"/><rect class="hl" x="98" y="143" width="62" height="20" rx="3"/><rect class="hl" x="172" y="143" width="20" height="20" rx="3"/>
+<text x="45" y="158" class="t">app:1</text><text x="88" y="158" class="t">/</text><text x="103" y="158" class="t">4063965</text><text x="178" y="158" class="t">!</text>
+<text x="210" y="158" class="t">2026-09-12T16:51:47+0900 [app:4063965] tick=3 これは stderr への出力</text>
+<circle class="badge" cx="63" cy="186" r="9"/><text x="63" y="190" class="bn">1</text>
+<circle class="badge" cx="129" cy="186" r="9"/><text x="129" y="190" class="bn">2</text>
+<circle class="badge" cx="182" cy="186" r="9"/><text x="182" y="190" class="bn">3</text>
+<circle class="badge" cx="250" cy="186" r="9"/><text x="250" y="190" class="bn">1</text><text x="266" y="190" class="small">name:index</text>
+<circle class="badge" cx="366" cy="186" r="9"/><text x="366" y="190" class="bn">2</text><text x="382" y="190" class="small">pid。行の中の pid と食い違えば孫の出力</text>
+<circle class="badge" cx="640" cy="186" r="9"/><text x="640" y="190" class="bn">3</text><text x="656" y="190" class="small">| は stdout、! は stderr</text>
+
+<text x="30" y="232" class="b">ファイル層（機械が読む）</text>
+<rect class="term" x="30" y="242" width="820" height="34" rx="6"/>
+<text x="210" y="264" class="t">2026-09-12T16:51:47+0900 [app:4063965] tick=3 これは stderr への出力</text>
+<text x="40" y="264" class="small muted">プレフィックスなし</text>
+</svg>

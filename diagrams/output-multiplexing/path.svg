@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="392" viewBox="0 0 880 392" role="img" aria-label="子の出力が pipe と pump を通り、ファイル層の sink とビュー層の view に届く経路">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.small{font-size:12px}
+.box{fill:var(--surface);stroke:var(--border);stroke-width:1.5}
+.reg{fill:none;stroke:var(--muted);stroke-dasharray:5 4}
+.a{fill:none;stroke:var(--fg);stroke-width:1.3}
+.v{fill:none;stroke:var(--blue);stroke-width:1.3;stroke-dasharray:5 3}
+.h{fill:var(--fg)}.hb{fill:var(--blue)}
+.sep{stroke:var(--border)}
+.c{text-anchor:middle}
+.bt{fill:var(--blue)}
+</style>
+<defs>
+<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="h" d="M0 0L10 5L0 10z"/></marker>
+<marker id="hb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hb" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="frame" x="0.5" y="0.5" width="879" height="391" rx="8"/>
+
+<rect class="box" x="20" y="48" width="110" height="84" rx="6"/><text x="75" y="84" class="small b c">子 app:0</text><text x="75" y="102" class="small muted c">pid 4063964</text>
+<rect class="box" x="20" y="148" width="110" height="84" rx="6"/><text x="75" y="184" class="small b c">子 app:1</text><text x="75" y="202" class="small muted c">pid 4063965</text>
+<path class="a" marker-end="url(#h)" d="M130 70 H190"/><text x="160" y="64" class="mono small c">fd 1</text>
+<rect class="box" x="190" y="56" width="96" height="28" rx="14"/><text x="238" y="74" class="mono small c">pipe 64KiB</text>
+<path class="a" marker-end="url(#h)" d="M286 70 H326"/>
+<rect class="box" x="326" y="56" width="64" height="28" rx="6"/><text x="358" y="74" class="mono small c">pump</text>
+<path class="a" marker-end="url(#h)" d="M130 110 H190"/><text x="160" y="104" class="mono small c">fd 2</text>
+<rect class="box" x="190" y="96" width="96" height="28" rx="14"/><text x="238" y="114" class="mono small c">pipe 64KiB</text>
+<path class="a" marker-end="url(#h)" d="M286 110 H326"/>
+<rect class="box" x="326" y="96" width="64" height="28" rx="6"/><text x="358" y="114" class="mono small c">pump</text>
+<path class="a" marker-end="url(#h)" d="M130 170 H190"/><text x="160" y="164" class="mono small c">fd 1</text>
+<rect class="box" x="190" y="156" width="96" height="28" rx="14"/><text x="238" y="174" class="mono small c">pipe 64KiB</text>
+<path class="a" marker-end="url(#h)" d="M286 170 H326"/>
+<rect class="box" x="326" y="156" width="64" height="28" rx="6"/><text x="358" y="174" class="mono small c">pump</text>
+<path class="a" marker-end="url(#h)" d="M130 210 H190"/><text x="160" y="204" class="mono small c">fd 2</text>
+<rect class="box" x="190" y="196" width="96" height="28" rx="14"/><text x="238" y="214" class="mono small c">pipe 64KiB</text>
+<path class="a" marker-end="url(#h)" d="M286 210 H326"/>
+<rect class="box" x="326" y="196" width="64" height="28" rx="6"/><text x="358" y="214" class="mono small c">pump</text>
+<rect class="reg" x="520" y="26" width="340" height="170" rx="8"/>
+<text x="534" y="46" class="small muted">Controller のレジストリが所有（宛先パスごとに 1 つ）</text>
+<rect class="box" x="534" y="56" width="312" height="58" rx="6"/>
+<text x="548" y="79" class="small"><tspan class="mono b">sink</tspan>　stdout: /var/log/app.out</text>
+<text x="548" y="99" class="small muted">64KiB buf + 200ms flush + mutex</text>
+<rect class="box" x="534" y="126" width="312" height="58" rx="6"/>
+<text x="548" y="149" class="small"><tspan class="mono b">sink</tspan>　stderr: /var/log/app.err</text>
+<text x="548" y="169" class="small muted">ProgramGroup はポインタを持つ</text>
+<rect class="box" x="534" y="222" width="312" height="58" rx="6"/>
+<text x="548" y="245" class="small"><tspan class="mono b">view</tspan>　全体で 1 つ、mutex</text>
+<text x="548" y="265" class="small muted">app:0/4063964 stdout のように出どころを付ける</text>
+
+<path class="a" marker-end="url(#h)" d="M390 70 L534 76"/>
+<path class="a" marker-end="url(#h)" d="M390 170 L534 98"/>
+<path class="a" marker-end="url(#h)" d="M390 110 L534 146"/>
+<path class="a" marker-end="url(#h)" d="M390 210 L534 168"/>
+<path class="v" marker-end="url(#hb)" d="M390 70 L534 236"/>
+<path class="v" marker-end="url(#hb)" d="M390 110 L534 246"/>
+<path class="v" marker-end="url(#hb)" d="M390 170 L534 256"/>
+<path class="v" marker-end="url(#hb)" d="M390 210 L534 266"/>
+
+<line class="sep" x1="20" y1="300" x2="860" y2="300"/>
+<text x="75" y="324" class="small muted c">数</text>
+<text x="238" y="324" class="small c"><tspan class="b">numprocs × 2</tspan></text>
+<text x="238" y="342" class="small muted c">Process × ストリーム</text>
+<text x="358" y="324" class="small c"><tspan class="b">numprocs × 2</tspan></text>
+<text x="358" y="342" class="small muted c"> </text>
+<text x="690" y="324" class="small c"><tspan class="b">sink は 2</tspan>（宛先パスごとに 1 つ）、<tspan class="b">view は 1</tspan>（全体）</text>
+<text x="690" y="342" class="small muted c">sink で出力が合流し、宛先ごとに書き手が 1 つになる</text>
+<path class="a" marker-end="url(#h)" d="M30 368 H74"/><text x="84" y="372" class="small">素のバイト列</text>
+<path class="v" marker-end="url(#hb)" d="M190 368 H234"/><text x="244" y="372" class="small">ビュー層への書き込み。プレフィックスを付けるのは view だけ</text>
+</svg>

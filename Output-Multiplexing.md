@@ -16,21 +16,7 @@ taskmasterd 本体でも、`configs/taskmasterd.yaml` の `fullbuf`（python・8
 
 fd 直結では `write(2)` が 8264 バイト（改行の 1 バイト手前）で区切られ、その間に別プロセスの 8 KiB が丸ごと入る。多重化すると書き手が 1 つになるので、この破損は原理上起きない。代わりに速度が半分になる。
 
-```mermaid
-flowchart LR
-    subgraph OLD["fd 直結（採らなかった。多重化の前の暫定）"]
-        D0["子 app:0"] -->|"write(2)"| F1[("app.out")]
-        D1["子 app:1"] -->|"write(2)"| F1
-    end
-
-    subgraph NEW["多重化（採用）"]
-        E0["子 app:0"] --> R1(["pipe"]) --> M0["pump"]
-        E1["子 app:1"] --> R2(["pipe"]) --> M1["pump"]
-        M0 --> K["sink（唯一の書き手）"]
-        M1 --> K
-        K --> F2[("app.out")]
-    end
-```
+![fd 直結と多重化の比較。書き手の数と、行が壊れるかどうか](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/output-multiplexing/direct-vs-mux.svg)
 
 1 プロセスで実行したとき、ファイルに残るバイト列は fd 直結のときと一致する（`cmp` で確認済み）。多重化はバイトを足しも削りもしない。複数プロセスでは壊れなくなるだけで、内容は変わらない。
 
@@ -59,40 +45,12 @@ O_APPEND が防ぐのは上書きで、行の原子性は保証しない。
 
 taskmasterd が `os.Pipe()` を所有し、子には書き端を渡す。`pump` は読み端を 1 本ずつ読み、2 つの層へ書き込む。
 
-```mermaid
-flowchart LR
-    C0["子 app:0<br/>pid 4063964"]
-    C1["子 app:1<br/>pid 4063965"]
-
-    C0 -->|"fd 1"| Q1(["pipe 64KiB"])
-    C0 -->|"fd 2"| Q2(["pipe 64KiB"])
-    C1 -->|"fd 1"| Q3(["pipe 64KiB"])
-    C1 -->|"fd 2"| Q4(["pipe 64KiB"])
-
-    Q1 --> U1["pump"]
-    Q2 --> U2["pump"]
-    Q3 --> U3["pump"]
-    Q4 --> U4["pump"]
-
-    subgraph PROG["Controller のレジストリが所有（宛先パスごとに 1 つ。ProgramGroup はポインタを持つ）"]
-        SO["sink<br/>stdout: /var/log/app.out<br/>64KiB buf + 200ms flush + mutex"]
-        SE["sink<br/>stderr: /var/log/app.err"]
-    end
-
-    U1 -->|"素のバイト列"| SO
-    U3 -->|"素のバイト列"| SO
-    U2 -->|"素のバイト列"| SE
-    U4 -->|"素のバイト列"| SE
-
-    V["view<br/>全体で 1 つ<br/>mutex"]
-
-    U1 -->|"app:0/4063964 stdout"| V
-    U2 -->|"app:0/4063964 stderr"| V
-    U3 -->|"app:1/4063965 stdout"| V
-    U4 -->|"app:1/4063965 stderr"| V
-```
+![子の出力が pipe と pump を通り、ファイル層の sink とビュー層の view に届く経路](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/output-multiplexing/path.svg)
 
 この図で見るべきは、各段の数が変わる箇所。
+
+<details>
+<summary>表で見る</summary>
 
 | | 数 | 単位 |
 |---|---|---|
@@ -101,30 +59,15 @@ flowchart LR
 | ファイル層 `sink` | 2 | 宛先パスごとに 1 つ（program 1 つの stdout / stderr が別パスなら 2） |
 | ビュー層 `view` | 1 | 全体 |
 
+</details>
+
 `numprocs × 2` から `2` に減るところで出力が合流し、ここから先は宛先ごとに書き手が 1 つになる。破損がゼロになるのはこのため。`1` に減るのがビュー層で、プレフィックスを付けるのはここだけ。
 
 mutex が要るのは `sink` と `view` の側（複数の `pump` が同じ宛先に書き込む）で、`pump` 自体は状態を持たない。
 
 ## 所有と寿命
 
-```mermaid
-flowchart TD
-    S["Controller"]
-    G["ProgramGroup app<br/>寿命: app が changed / resized / removed になる reload まで"]
-    SO2["sink × 2<br/>宛先パスごとに 1 つ<br/>寿命: taskmasterd の終了まで"]
-    A0["Process app:0<br/>寿命: index が設定から消えて STOPPED に入るまで<br/>state / gen"]
-    A1["Process app:1"]
-    W0["pipe × 2<br/>pump × 2<br/>cmd<br/>寿命: 1 世代"]
-    W1["pipe × 2<br/>pump × 2<br/>cmd"]
-
-    S -->|所有| G
-    S -->|所有| SO2
-    G -.->|ポインタ| SO2
-    G -->|所有| A0
-    G -->|所有| A1
-    A0 -->|"start のたびに作り直す"| W0
-    A1 -->|"start のたびに作り直す"| W1
-```
+![Controller から pipe までの所有の入れ子と、それぞれの寿命](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/output-multiplexing/ownership.svg)
 
 `app:0` が死んで再起動されると、`pipe` / `pump` / `cmd` はすべて捨てて作り直す（寿命は 1 世代）。一方 `sink` は開いたままなので、再起動の前後で同じファイルへの追記が続く。
 
@@ -138,6 +81,8 @@ reload の前後で `ProgramGroup` が作り直されても、同じパスなら
 ## 2 層の書式
 
 同じ `pump` が両方の層に書き込むが、書式は宛先ごとに違う。
+
+![同じ 1 行を、ビュー層とファイル層がどう書くか](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/output-multiplexing/two-layers.svg)
 
 ### ビュー層 — 人間が読む
 
@@ -203,6 +148,8 @@ fd を閉じたまま渡してはいけない。閉じた fd への `write(2)` �
 ## スループット
 
 1 行 88 バイト（改行込み）× 100 万行（88 MB）を 1 プロセスで出力したときの実測値は次のとおり。
+
+![方式ごとのスループット（MB/s）](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/output-multiplexing/throughput.svg)
 
 | 方式 | 速度 | 備考 |
 |---|---|---|

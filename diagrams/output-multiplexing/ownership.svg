@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="330" viewBox="0 0 880 330" role="img" aria-label="Controller から pipe までの所有の入れ子と、それぞれの寿命">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.small{font-size:12px}
+.tree{fill:none;stroke:var(--muted)}
+.bar{fill:var(--blue-bg);stroke:var(--blue)}
+.grid{stroke:var(--border);stroke-dasharray:3 3}
+.re{stroke:var(--amber);stroke-dasharray:4 3}
+.at{fill:var(--amber)}
+.c{text-anchor:middle}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="329" rx="8"/>
+<text x="30" y="34" class="small muted">所有（上が持ち主）</text>
+<text x="430" y="34" class="small muted">寿命</text>
+<text x="430" y="54" class="small">起動</text>
+<text x="850" y="54" class="small" text-anchor="end">taskmasterd の終了</text>
+<text x="700" y="54" class="small at c">reload</text>
+<line class="grid" x1="430" y1="60" x2="430" y2="296"/><line class="grid" x1="850" y1="60" x2="850" y2="296"/>
+<line class="re" x1="700" y1="60" x2="700" y2="296"/>
+
+<text x="30" y="82" class="mono b">Controller</text>
+<path class="tree" d="M36 90 V118 H52 M36 118 V168 H52"/>
+<text x="58" y="116" class="b"><tspan class="mono">sink</tspan> × 2</text>
+<text x="58" y="134" class="small muted">宛先パスごとに 1 つ。taskmasterd の終了まで</text>
+<rect class="bar" x="430" y="104" width="420" height="20" rx="3"/>
+
+<text x="58" y="166" class="b"><tspan class="mono">ProgramGroup</tspan> app</text>
+<text x="58" y="184" class="small muted">sink はポインタで持つ。app が changed / resized /</text>
+<text x="58" y="200" class="small muted">removed になる reload まで</text>
+<rect class="bar" x="430" y="154" width="268" height="20" rx="3"/><rect class="bar" x="702" y="154" width="148" height="20" rx="3"/>
+<path class="tree" d="M64 208 V232 H80"/>
+
+<text x="86" y="230" class="b"><tspan class="mono">Process</tspan> app:0（app:1 も同じ）</text>
+<text x="86" y="248" class="small muted">state / gen。index が設定から消えて STOPPED に入るまで</text>
+<rect class="bar" x="430" y="218" width="420" height="20" rx="3"/>
+<path class="tree" d="M92 256 V278 H108"/>
+
+<text x="114" y="276" class="b"><tspan class="mono">pipe</tspan> × 2、<tspan class="mono">pump</tspan> × 2、<tspan class="mono">cmd</tspan></text>
+<text x="114" y="294" class="small muted">1 世代。start のたびに作り直す</text>
+<rect class="bar" x="430" y="264" width="110" height="20" rx="3"/><rect class="bar" x="556" y="264" width="130" height="20" rx="3"/><rect class="bar" x="714" y="264" width="136" height="20" rx="3"/>
+<text x="485" y="279" class="small c">1 世代</text><text x="621" y="279" class="small c">1 世代</text><text x="782" y="279" class="small c">1 世代</text>
+<text x="430" y="316" class="small muted">再起動しても sink は開いたままなので、同じファイルへの追記が続く</text>
+</svg>

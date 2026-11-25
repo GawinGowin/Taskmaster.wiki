@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="216" viewBox="0 0 880 216" role="img" aria-label="方式ごとのスループット（MB/s）">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.small{font-size:12px}
+.bar{fill:var(--blue)}
+.base{stroke:var(--muted)}
+.e{text-anchor:end}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="215" rx="8"/>
+<text x="30" y="32" class="b">方式ごとの速度（MB/s）</text>
+<text x="30" y="52" class="small muted">1 行 88 バイト（改行込み）× 100 万行（88 MB）を 1 プロセスで出力したときの実測値</text>
+<line class="base" x1="340" y1="68" x2="340" y2="196"/>
+<text x="330" y="90" class="small e">fd 直結</text>
+<path class="bar" d="M340 76 h436 a4 4 0 0 1 4 4 v12 a4 4 0 0 1 -4 4 h-436 z"/><text x="788" y="91" class="small b">407</text>
+<text x="330" y="122" class="small e">多重化・行ごとに write(2)</text>
+<path class="bar" d="M340 108 h44 a4 4 0 0 1 4 4 v12 a4 4 0 0 1 -4 4 h-44 z"/><text x="396" y="123" class="small b">44.5</text>
+<text x="330" y="154" class="small e">多重化・ReadSlice に変更</text>
+<path class="bar" d="M340 140 h50 a4 4 0 0 1 4 4 v12 a4 4 0 0 1 -4 4 h-50 z"/><text x="402" y="155" class="small b">50.1</text>
+<text x="330" y="186" class="small e">多重化・64 KiB バッファ + 200ms flush（採用）</text>
+<path class="bar" d="M340 172 h198 a4 4 0 0 1 4 4 v12 a4 4 0 0 1 -4 4 h-198 z"/><text x="550" y="187" class="small b">186.8</text>
+</svg>
