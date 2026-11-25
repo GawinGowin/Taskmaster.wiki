@@ -1,7 +1,6 @@
 # 制御シェルの配線。どの goroutine が何をし、どの channel でつながるか。
 # 太枠 = goroutine（main / シェル / クローズ用、ほかにシグナル変換）。枠の外の円筒は goroutine をまたぐ channel。
-# 再生成: d2 diagrams/shell.d2 diagrams/shell.svg
-#         d2 diagrams/shell.d2 diagrams/shell.png
+# 再生成: d2 --theme 0 --dark-theme 200 --pad 20 diagrams/shell.d2 diagrams/shell.svg
 
 vars: {
   d2-config: {

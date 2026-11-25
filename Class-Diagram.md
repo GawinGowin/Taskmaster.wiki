@@ -1,6 +1,6 @@
 # クラス図
 
-[![Taskmaster のクラス図](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/class.png)](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/class.svg)
+![Taskmaster のクラス図](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/class.svg)
 
 ## 読み方
 
@@ -116,6 +116,5 @@ watcher と starttime のタイマーは `start()`、backoff のタイマーは 
 ## 図の再生成
 
 ```sh
-d2 diagrams/class.d2 diagrams/class.svg
-d2 --scale 0.8 diagrams/class.d2 diagrams/class.png   # 既定の倍率だと幅が PNG の上限（32768px）を超える
+d2 --theme 0 --dark-theme 200 --pad 20 diagrams/class.d2 diagrams/class.svg
 ```

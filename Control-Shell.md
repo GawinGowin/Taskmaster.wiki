@@ -8,7 +8,7 @@ taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンド�
 
 ## 配線
 
-[![制御シェルの配線](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell.png)](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell.svg)
+![制御シェルの配線](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell.svg)
 
 太枠は goroutine、枠の外の円筒は goroutine をまたぐ channel を表す。
 
@@ -264,6 +264,5 @@ taskmaster> start db               ← 空白を足す
 ## 図の再生成
 
 ```sh
-d2 diagrams/shell.d2 diagrams/shell.svg
-d2 diagrams/shell.d2 diagrams/shell.png
+d2 --theme 0 --dark-theme 200 --pad 20 diagrams/shell.d2 diagrams/shell.svg
 ```
