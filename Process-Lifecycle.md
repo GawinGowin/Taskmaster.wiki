@@ -5,22 +5,7 @@ taskmasterd が子プロセス 1 つをどう扱うか。状態は 7 つで、�
 
 ## 状態遷移
 
-```mermaid
-stateDiagram-v2
-    [*] --> STOPPED
-    STOPPED --> STARTING: autostart（起動時）／シェルの start・restart／reload／起動の予約
-    STARTING --> RUNNING: starttime 秒動き続けた
-    STARTING --> BACKOFF: その前に死んだ／exec に失敗した（起動失敗）
-    BACKOFF --> STARTING: 待ち時間が過ぎた
-    BACKOFF --> FATAL: 失敗が startretries 回を超えた
-    BACKOFF --> STOPPED: shutdown／シェルの stop・restart／reload（再試行の取り消し）
-    RUNNING --> EXITED: 死んだ
-    EXITED --> STARTING: autorestart の条件に合った／シェルの start・restart／reload
-    FATAL --> STARTING: シェルの start・restart／reload
-    STARTING --> STOPPING: shutdown／シェルの stop・restart／reload
-    RUNNING --> STOPPING: shutdown／シェルの stop・restart／reload
-    STOPPING --> STOPPED: 死んだ（stoptime を過ぎていれば SIGKILL 後）
-```
+![7 つの状態と、状態の間の遷移](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/process-lifecycle/states.svg)
 
 | 状態 | 意味 | 終端 |
 |---|---|---|
@@ -38,10 +23,17 @@ stateDiagram-v2
 
 プロセスが死んだと分かったとき、そのときの状態で処理が変わる（[`Run()` の `evExited`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L91-L133)）。
 
+![プロセスが死んだときの状態ごとの判断と、そのあとの状態](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/process-lifecycle/death.svg)
+
+<details>
+<summary>箇条書きで見る</summary>
+
 1. `STARTING` 中に死んだら起動失敗。終了コードが `exitcodes` に載っていても起動失敗として扱う。`startretries` を消費するのはここだけ
 2. `RUNNING` から死んだら `autorestart` で決める。`never` は再起動しない。`always` は必ず再起動する。`unexpected` は、`exitcodes` に無い終了コードか、シグナルで死んだときだけ再起動する。どの場合も一度 `EXITED` を通す
 3. `STOPPING` から死んだら `STOPPED` に入り、自動では再起動しない。こちらが止めたプロセスだから。起動の予約が立っていれば、`STOPPED` に入ったあとで起動する（[シェルからの操作](#シェルからの操作)）
 4. shutdown 中は何があっても再起動しない
+
+</details>
 
 シグナルで死んだ場合は常に「期待しない終了」。終了コードとシグナルによる死の区別は `os.ProcessState` から取る（[`death` / `isExpected`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L372-L394)）。
 
@@ -56,6 +48,8 @@ stateDiagram-v2
 起動に失敗するたびに `BACKOFF` に入り、失敗回数 × 500 ms 待ってから起動し直す（0.5 秒、1 秒、1.5 秒…と線形に伸びる）。
 失敗回数が `startretries` を超えたら `FATAL`。`startretries: 3` なら起動を 4 回試して諦める。
 
+![startretries: 3 の program が起動に失敗し続けて FATAL になるまで](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/process-lifecycle/backoff.svg)
+
 `exec` 自体の失敗（実行ファイルが無い、権限が無い、`workingdir` が無い）も同じ経路を通る。`STARTING` に入ったあとで失敗した扱いになり、
 `FATAL` には直接移らない。
 
@@ -63,13 +57,22 @@ stateDiagram-v2
 
 ## 停止は 3 段階
 
+![停止の 3 段階と、STOPPED になる時点](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/process-lifecycle/stop-timeline.svg)
+
+<details>
+<summary>箇条書きで見る</summary>
+
 1. `stopsignal`（既定 `TERM`）をプロセスグループに送る
 2. `stoptime`（既定 10 秒）待つ
 3. まだ生きていたら `SIGKILL` を、これもグループに送る
 
+</details>
+
 グループ宛にするのは、`sh -c` 経由などで孫を持つプログラムでも、孫まで含めて止めるため。子は起動時に自分のプロセスグループのリーダーになっている
 （`Setpgid`）ので、`kill(-pid, sig)` がそのまま「その子のプロセスグループ全体」を指す。本家は `stopasgroup` / `killasgroup` で単体宛かグループ宛かを選べるが、
 taskmaster は常にグループ宛（設定項目を増やさない）。
+
+![停止シグナルと SIGKILL はプロセスグループ宛に送り、孫まで届く](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/process-lifecycle/process-group.svg)
 
 `stoptime` 内に死ねば `STOPPED`。過ぎれば `SIGKILL` を送り、死んだ時点で `STOPPED`。どちらも `EXITED` ではなく `STOPPED` になる。
 `BACKOFF` で待っているプロセスを止める場合はプロセスが存在しないので、再試行を取り消してそのまま `STOPPED` にする。
@@ -82,9 +85,16 @@ taskmaster は常にグループ宛（設定項目を増やさない）。
 
 taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る（[`Run()` の `evSignal`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L144-L173)）。
 
+![shutdown の 3 つの手順と、全プロセスが終端状態になるまで](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/process-lifecycle/shutdown.svg)
+
+<details>
+<summary>箇条書きで見る</summary>
+
 1. shutdown フラグを立てる。以後、死んだプロセスを再起動しない
 2. すべてのプロセスを上の手順で停止する（program 名の昇順）
 3. 全プロセスが終端状態（`STOPPED` / `EXITED` / `FATAL`）になったらループを抜けて終了する
+
+</details>
 
 ループを抜けるのは shutdown のときだけ。**全 program が自然に終わっても taskmasterd は終わらず、次のシグナルを待ち続ける**。
 2 回目の `SIGINT` / `SIGTERM` は `msg=signal action=ignore reason=already_shutting_down` を書いて無視する。`SIGHUP` は shutdown ではなく

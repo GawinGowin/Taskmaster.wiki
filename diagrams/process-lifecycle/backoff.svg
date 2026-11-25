@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="250" viewBox="0 0 880 250" role="img" aria-label="startretries: 3 の program が起動に失敗し続けて FATAL になるまで">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.small{font-size:12px}
+.bar text{font-family:var(--mono);font-size:12px;text-anchor:middle}
+.dim{stroke:var(--purple);fill:none}
+.pt{fill:var(--purple)}
+.rt{fill:var(--red)}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="249" rx="8"/>
+<text x="30" y="32" class="b">startretries: 3 の program が起動に失敗し続けたとき</text>
+<text x="30" y="52" class="muted small">待ち時間は失敗回数 × 500 ms。起動を 4 回試して諦める</text>
+
+<text x="65" y="86" class="small" text-anchor="middle">起動 1 回目</text>
+<text x="210" y="86" class="small" text-anchor="middle">起動 2 回目</text>
+<text x="430" y="86" class="small" text-anchor="middle">起動 3 回目</text>
+<text x="725" y="86" class="small" text-anchor="middle">起動 4 回目</text>
+
+<g class="bar st-starting"><rect class="st-box" x="30" y="96" width="70" height="30" rx="4"/><text class="st-text" x="65" y="115">STARTING</text></g>
+<g class="bar st-backoff"><rect class="st-box" x="100" y="96" width="75" height="30" rx="4"/><text class="st-text" x="137" y="115">BACKOFF</text></g>
+<g class="bar st-starting"><rect class="st-box" x="175" y="96" width="70" height="30" rx="4"/><text class="st-text" x="210" y="115">STARTING</text></g>
+<g class="bar st-backoff"><rect class="st-box" x="245" y="96" width="150" height="30" rx="4"/><text class="st-text" x="320" y="115">BACKOFF</text></g>
+<g class="bar st-starting"><rect class="st-box" x="395" y="96" width="70" height="30" rx="4"/><text class="st-text" x="430" y="115">STARTING</text></g>
+<g class="bar st-backoff"><rect class="st-box" x="465" y="96" width="225" height="30" rx="4"/><text class="st-text" x="577" y="115">BACKOFF</text></g>
+<g class="bar st-starting"><rect class="st-box" x="690" y="96" width="70" height="30" rx="4"/><text class="st-text" x="725" y="115">STARTING</text></g>
+<g class="bar st-backoff"><rect class="st-box" x="760" y="96" width="8" height="30" rx="2"/></g>
+<g class="bar st-fatal"><rect class="st-box" x="768" y="96" width="82" height="30" rx="4"/><text class="st-text" x="809" y="115">FATAL</text></g>
+
+<path class="dim" d="M100 132 v5 h75 v-5"/>
+<text x="137" y="155" class="small pt" text-anchor="middle">失敗 1 回目</text>
+<text x="137" y="172" class="small pt" text-anchor="middle">0.5 秒待つ</text>
+<path class="dim" d="M245 132 v5 h150 v-5"/>
+<text x="320" y="155" class="small pt" text-anchor="middle">失敗 2 回目</text>
+<text x="320" y="172" class="small pt" text-anchor="middle">1 秒待つ</text>
+<path class="dim" d="M465 132 v5 h225 v-5"/>
+<text x="577" y="155" class="small pt" text-anchor="middle">失敗 3 回目</text>
+<text x="577" y="172" class="small pt" text-anchor="middle">1.5 秒待つ</text>
+<text x="850" y="155" class="small rt" text-anchor="end">失敗 4 回目</text>
+<text x="850" y="172" class="small rt" text-anchor="end">startretries を超えた</text>
+
+<text x="30" y="208" class="muted small">BACKOFF の幅は待ち時間に比例する。STARTING の幅は起動してから死ぬまでの時間で、図では同じ幅にした。</text>
+<text x="30" y="227" class="muted small">exec 自体の失敗（実行ファイルが無い、権限が無い、workingdir が無い）も、STARTING に入ったあとで失敗した扱いになり、同じ経路を通る。</text>
+</svg>

@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="600" viewBox="0 0 880 600" role="img" aria-label="7 つの状態と、状態の間の遷移">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.node rect{stroke-width:1.5}
+.node text{font-family:var(--mono);font-weight:700;font-size:14px;text-anchor:middle}
+.inner{fill:none;stroke:var(--st)}
+.a{fill:none;stroke-width:1.5}
+.auto{stroke:var(--fg)}
+.go{stroke:var(--green);stroke-dasharray:6 4}
+.halt{stroke:var(--amber);stroke-dasharray:6 4}
+.h-auto{fill:var(--fg)}
+.h-go{fill:var(--green)}
+.h-halt{fill:var(--amber)}
+.init{fill:var(--fg)}
+.small{font-size:12px}
+.sep{stroke:var(--border)}
+</style>
+<defs>
+<marker id="h-auto" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="h-auto" d="M0 0L10 5L0 10z"/></marker>
+<marker id="h-go" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="h-go" d="M0 0L10 5L0 10z"/></marker>
+<marker id="h-halt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="h-halt" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="frame" x="0.5" y="0.5" width="879" height="599" rx="8"/>
+
+<!-- 遷移: 操作なしで進むもの -->
+<circle class="init" cx="20" cy="200" r="5"/>
+<path class="a auto" marker-end="url(#h-auto)" d="M26 200 H45"/>
+<path class="a auto" marker-end="url(#h-auto)" d="M175 192 H320"/>
+<text x="247" y="168" class="small" text-anchor="middle">autostart（起動時）／</text>
+<text x="247" y="184" class="small" text-anchor="middle">起動の予約</text>
+<path class="a auto" marker-end="url(#h-auto)" d="M500 200 H675"/>
+<text x="587" y="192" class="small" text-anchor="middle">starttime 秒動き続けた</text>
+<path class="a auto" marker-end="url(#h-auto)" d="M345 70 H118 Q110 70 110 78 V180"/>
+<text x="335" y="62" class="small" text-anchor="end">死んだ（stoptime を過ぎていれば SIGKILL 後）</text>
+<path class="a auto" marker-end="url(#h-auto)" d="M740 220 V330"/>
+<text x="750" y="279" class="small">死んだ</text>
+<path class="a auto" marker-end="url(#h-auto)" d="M675 343 H492 Q484 343 484 335 V220"/>
+<text x="582" y="335" class="small" text-anchor="middle">autorestart の条件に合った</text>
+<path class="a auto" marker-end="url(#h-auto)" d="M335 220 V330"/>
+<text x="327" y="262" class="small" text-anchor="end">その前に死んだ／</text>
+<text x="327" y="278" class="small" text-anchor="end">exec に失敗した</text>
+<text x="327" y="294" class="small" text-anchor="end">（起動失敗）</text>
+<path class="a auto" marker-end="url(#h-auto)" d="M358 330 V220"/>
+<text x="366" y="272" class="small">待ち時間が</text>
+<text x="366" y="288" class="small">過ぎた</text>
+<path class="a auto" marker-end="url(#h-auto)" d="M345 370 V462 Q345 470 353 470 H420"/>
+<text x="337" y="425" class="small" text-anchor="end">失敗が startretries 回を超えた</text>
+
+<!-- 遷移: シェルの start・restart／reload -->
+<path class="a go" marker-end="url(#h-go)" d="M175 208 H320"/>
+<path class="a go" marker-end="url(#h-go)" d="M675 357 H470 Q462 357 462 349 V220"/>
+<path class="a go" marker-end="url(#h-go)" d="M440 450 V220"/>
+
+<!-- 遷移: shutdown／シェルの stop・restart／reload -->
+<path class="a halt" marker-end="url(#h-halt)" d="M410 180 V90"/>
+<path class="a halt" marker-end="url(#h-halt)" d="M740 180 V78 Q740 70 732 70 H475"/>
+<path class="a halt" marker-end="url(#h-halt)" d="M280 350 H118 Q110 350 110 342 V220"/>
+<text x="195" y="342" class="small" text-anchor="middle">再試行の取り消し</text>
+
+<!-- 状態 -->
+<g class="node st-stopping"><rect class="st-box" x="345" y="50" width="130" height="40" rx="6"/><text class="st-text" x="410" y="75">STOPPING</text></g>
+<g class="node st-stopped"><rect class="st-box" x="45" y="180" width="130" height="40" rx="6"/><rect class="inner" x="49" y="184" width="122" height="32" rx="3"/><text class="st-text" x="110" y="205">STOPPED</text></g>
+<g class="node st-starting"><rect class="st-box" x="320" y="180" width="180" height="40" rx="6"/><text class="st-text" x="410" y="205">STARTING</text></g>
+<g class="node st-running"><rect class="st-box" x="675" y="180" width="130" height="40" rx="6"/><text class="st-text" x="740" y="205">RUNNING</text></g>
+<g class="node st-exited"><rect class="st-box" x="675" y="330" width="130" height="40" rx="6"/><rect class="inner" x="679" y="334" width="122" height="32" rx="3"/><text class="st-text" x="740" y="355">EXITED</text></g>
+<g class="node st-backoff"><rect class="st-box" x="280" y="330" width="130" height="40" rx="6"/><text class="st-text" x="345" y="355">BACKOFF</text></g>
+<g class="node st-fatal"><rect class="st-box" x="420" y="450" width="130" height="40" rx="6"/><rect class="inner" x="424" y="454" width="122" height="32" rx="3"/><text class="st-text" x="485" y="475">FATAL</text></g>
+
+<!-- 凡例 -->
+<line class="sep" x1="20" y1="512" x2="860" y2="512"/>
+<path class="a auto" marker-end="url(#h-auto)" d="M24 533 H68"/>
+<text x="80" y="537" class="small">操作なしで進む遷移。きっかけは矢印の横に書いた</text>
+<path class="a go" marker-end="url(#h-go)" d="M24 555 H68"/>
+<text x="80" y="559" class="small">シェルの start・restart／reload で進む遷移</text>
+<path class="a halt" marker-end="url(#h-halt)" d="M24 577 H68"/>
+<text x="80" y="581" class="small">shutdown／シェルの stop・restart／reload で進む遷移</text>
+<g class="node st-stopped"><rect class="st-box" x="500" y="523" width="44" height="22" rx="4"/><rect class="inner" x="503" y="526" width="38" height="16" rx="2"/></g>
+<text x="556" y="537" class="small">二重の枠は終端の状態（shutdown の完了判定に使う）</text>
+</svg>
