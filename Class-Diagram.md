@@ -117,4 +117,6 @@ watcher と starttime のタイマーは `start()`、backoff のタイマーは 
 
 ```sh
 d2 --theme 0 --dark-theme 200 --pad 20 diagrams/class.d2 diagrams/class.svg
+# 外側の <svg> に width / height を足す。無いと、SVG を単独で開いたときに窓の幅に縮んで表示され、拡大できない
+sed -i -E '1s/(viewBox="0 0 ([0-9]+) ([0-9]+)")>/\1 width="\2" height="\3">/' diagrams/class.svg
 ```
