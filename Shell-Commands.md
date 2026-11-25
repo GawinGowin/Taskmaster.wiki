@@ -7,6 +7,11 @@
 
 ## コマンド一覧
 
+![7 つのコマンドと、ループに送るかどうか](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell-commands/commands.svg)
+
+<details>
+<summary>表で見る</summary>
+
 | コマンド | 引数 | すること | ループに送るか |
 |---|---|---|---|
 | `status` | 対象を 0 個以上 | 対象のスナップショットを表示する。対象が 0 個なら全プロセス | 送る |
@@ -17,6 +22,8 @@
 | `quit` | なし | shutdown を始め、シェルを終える。Ctrl-D も同じ要求を送る | 送る |
 | `help` | コマンド名を 0 個か 1 個 | 使い方を表示する | 送らない |
 
+</details>
+
 - `stopall` は持たない。`stop all` と同じ動作に 2 つ目の名前を付けることになり、`start` と `restart` にだけ `all` 版が無い理由も説明できなくなる
 - `help` はループに送らない。文面はディスパッチ表から作れて、`Controller` の状態を読まないから。shutdown 中でも表示できる
 - 端末に出す文面は英語で、ASCII だけにする。列を揃えるときにバイト数と表示幅が一致する。日本語を混ぜると 1 文字が 2 桁を占め、`len()` で幅を数えられない
@@ -24,11 +31,18 @@
 
 ## 対象の書き方
 
+![対象の書き方と、引数を左から展開する順](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell-commands/targets.svg)
+
+<details>
+<summary>表で見る</summary>
+
 | 書き方 | 指すもの | 例 |
 |---|---|---|
 | `name` | その program の全プロセス（index の昇順） | `workers` は `workers:0` 〜 `workers:3` |
 | `name:index` | 1 プロセス | `workers:2` |
 | `all` | 全 program の全プロセス（program 名の昇順、その中は index の昇順） | |
+
+</details>
 
 以下、`name` と `all` を**まとめ指定**、`name:index` を**個体指定**と呼ぶ。2 つは「何もしなかったプロセスを報告するか」が違う（[start / stop / restart](#start--stop--restart)）。
 
@@ -44,6 +58,8 @@
 
 構文解析で見つかるエラーはシェルが表示し、その行は丸ごとループに送らない。
 `stop healthy workers:x` で `healthy` だけが止まると、打った人はどこまで実行されたかを確かめる手間を負う。
+
+![構文解析のエラーと意味解析のエラーの扱いの違い](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell-commands/errors.svg)
 
 | 入力 | 表示 |
 |---|---|
@@ -79,6 +95,8 @@
 本家の supervisorctl は待つ。実測では、`start stubborn` は `startsecs` の 1 秒後に `stubborn: started` を返し、
 `stop stubborn` は `stopwaitsecs` の 5 秒後に `stubborn: stopped` を返した。即 `exit 1` する program の `start` は `FATAL` になるまで 2 秒待ち、`ERROR (spawn error)` を返した。
 
+![stop stubborn の応答を返す時点の比較](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell-commands/reply-timing.svg)
+
 taskmasterd が待たない理由は 2 つある。
 
 1 つ目は Ctrl-C の行き先。応答を待つ間、シェルは `Readline()` の外にいる。そこで押した Ctrl-C は端末ドライバが SIGINT に変え、taskmasterd 全体が shutdown する（[Ctrl-C とシグナル](Control-Shell#ctrl-c-とシグナル)）。
@@ -111,12 +129,19 @@ workers:3     RUNNING    1071141   7s
 
 `configs/taskmasterd.yaml` で起動し、7 秒後に `stop stubborn slowstop` を打った直後の 1 回分。`fullbuf` / `noisy` / `silent` の行は省いた。
 
+![status の出力の列](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell-commands/status-columns.svg)
+
+<details>
+<summary>箇条書きで見る</summary>
+
 1 行目が見出し行で、そのあとに 1 プロセス 1 行が続く。列は `NAME` `STATE` `PID` `UPTIME` `INFO` の 5 つ。
 
 - 列は `text/tabwriter` でそろえる。各列の幅は、その応答に出る値の最長 + 3 桁
 - `PID` と `UPTIME` を出すのは、子が存在する状態（`STARTING` / `RUNNING` / `STOPPING`）のときだけ。それ以外は `-`
 - `INFO` は切り詰めない。起動失敗の理由（`exec` のエラー文）が長いときは端末が折り返す。`INFO` が空の行は、行末の空白を削る
 - 見出し行は `kubectl get` と同じく大文字で、列の位置をそろえる。本家の supervisorctl は見出し行を出さない
+
+</details>
 
 ### 引数を付けたとき
 
@@ -153,7 +178,8 @@ nosuch: ERROR (no such program)
 ### `UPTIME` と `INFO`
 
 `UPTIME` は、直近の起動を試みた時刻（`Process.Start()` が `cmd.Start()` を呼ぶ直前）からの経過。
-書き方は `kubectl get` の `AGE` 列と同じ（apimachinery の `HumanDuration`）で、2 分未満は `45s`、10 分未満は `3m20s`、3 時間未満は `95m`、8 時間未満は `5h12m`、2 日未満は `30h` のように、上の単位ほど細部を落とす。
+
+![経過時間の書き方](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell-commands/uptime-format.svg)
 
 | 状態 | `INFO` | 例 |
 |---|---|---|
@@ -208,12 +234,19 @@ nosuch: ERROR (no such program)
 
 ### 状態ごとの動作
 
+![今の状態ごとの start / stop / restart の動作と応答の行](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell-commands/state-matrix.svg)
+
+<details>
+<summary>表で見る</summary>
+
 | 今の状態 | `start` | `stop` | `restart` |
 |---|---|---|---|
 | `STOPPED` / `EXITED` / `FATAL` | `retries` を 0 に戻して起動する | 何もしない（`already <STATE>`） | `start` と同じ |
 | `STARTING` / `RUNNING` | 何もしない（`already <STATE>`） | 停止シグナルを送る | 停止シグナルを送り、予約を立てる |
 | `BACKOFF` | 何もしない（`already BACKOFF`） | 再試行を取り消して `STOPPED` にする | `STOPPED` にして、`retries` を 0 に戻して起動する |
 | `STOPPING` | 予約を立てる | 予約があれば外す。無ければ何もしない（`already STOPPING`） | 予約を立てる |
+
+</details>
 
 - 予約は `startAfterStop`。`STOPPED` に入った時点で立っていれば、外してから `retries` を 0 に戻して起動する。shutdown が始まったら全プロセスの予約を外す
 - `STOPPING` 中の `start` を予約にするのは、`stop` の直後に `start` を打つと `stubborn` のような program では `stoptime` の間ずっと受け付けられないから。予約にしておけば打ち直さなくてよい
