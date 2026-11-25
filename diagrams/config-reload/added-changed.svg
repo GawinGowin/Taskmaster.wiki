@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="472" viewBox="0 0 880 472" role="img" aria-label="added と changed の program のプロセスに対する、状態ごとの動作">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.f{padding:18px;width:880px;display:flex;flex-direction:column;gap:10px}
+.c{border-radius:6px;padding:7px 10px;border:1px solid;border-left-width:4px;font-size:13px;line-height:1.5}
+.go{background:var(--green-bg);border-color:var(--green)}
+.sig{background:var(--amber-bg);border-color:var(--amber)}
+.rsv{background:var(--blue-bg);border-color:var(--blue)}
+.off{background:var(--purple-bg);border-color:var(--purple)}
+.no{background:var(--bg);border-color:var(--border);border-left-color:var(--gray);color:var(--muted)}
+.pl{background:var(--surface);border-color:var(--border)}
+.h{font-size:12px;color:var(--muted);padding:0 10px}
+.rh{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:6px 10px;border-radius:6px;background:var(--surface);border:1px solid var(--border);font-size:12px}
+.n{font-size:12px;color:var(--muted);line-height:1.6}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);align-items:center;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid;border-left-width:3px;margin-right:5px;vertical-align:-2px}
+
+.g{display:grid;grid-template-columns:120px 1fr 150px 1fr;gap:6px}
+.side{writing-mode:vertical-rl;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;border-radius:6px;border:1px solid var(--border);background:var(--surface)}
+.gn{grid-column:1 / 5;font-size:12px;color:var(--muted);padding:2px 4px 0}
+.gn b{color:var(--fg)}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="471" rx="8"/>
+<foreignObject x="0" y="0" width="880" height="472">
+<div xmlns="http://www.w3.org/1999/xhtml" class="x f">
+
+<div class="g">
+  <div class="h">状態</div><div class="h">差し替える前</div><div class="h">差し替え</div><div class="h">差し替えたあと</div>
+  <div class="gn"><b>動いていたプロセス</b>は、<code>autostart</code> によらず新しい spec で起動し直す</div>
+  <div class="rh"><span class="st-chip st-starting">STARTING</span><span class="st-chip st-running">RUNNING</span></div><div class="c sig"><span>古い spec で停止シグナルを送る</span></div><div class="c pl"><span>spec を差し替える</span></div><div class="c rsv"><span>予約を立てる</span></div>
+  <div class="rh"><span class="st-chip st-backoff">BACKOFF</span></div><div class="c off"><span>再試行を取り消して <code>STOPPED</code> にする</span></div><div class="c pl"><span>spec を差し替える</span></div><div class="c go"><span><code>retries</code> を 0 に戻して起動する</span></div>
+  <div class="rh"><span class="st-chip st-stopping">STOPPING</span><span>予約あり</span></div><div class="c no"><span>状態に触らない</span></div><div class="c pl"><span>spec を差し替える</span></div><div class="c no"><span>予約はそのまま</span></div>
+  <div class="gn"><b>止まっていたプロセス</b>は、新しい <code>autostart</code> に従う</div>
+  <div class="rh"><span class="st-chip st-stopping">STOPPING</span><span>予約なし</span></div><div class="c no"><span>状態に触らない</span></div><div class="c pl"><span>spec を差し替える</span></div><div class="c rsv"><span>新しい <code>autostart</code> が true なら予約を立てる</span></div>
+  <div class="rh"><span class="st-chip st-stopped">STOPPED</span><span class="st-chip st-exited">EXITED</span><span class="st-chip st-fatal">FATAL</span></div><div class="c no"><span>状態に触らない</span></div><div class="c pl"><span>spec を差し替える</span></div><div class="c go"><span>新しい <code>autostart</code> が true なら <code>retries</code> を 0 に戻して起動する</span></div>
+</div>
+<div class="legend"><span><i style="background:var(--amber-bg);border-color:var(--amber)"></i>停止シグナルを送る</span><span><i style="background:var(--purple-bg);border-color:var(--purple)"></i>STOPPED にする</span><span><i style="background:var(--blue-bg);border-color:var(--blue)"></i>予約（startAfterStop）を立てる・外す</span><span><i style="background:var(--green-bg);border-color:var(--green)"></i>起動する</span><span><i style="background:var(--bg);border-color:var(--border);border-left-color:var(--gray)"></i>状態に触らない</span></div>
+<div class="n">added のプロセスは作ったばかりで <code>STOPPED</code> なので、常に「止まっていたプロセス」の側に入る。予約は <code>STOPPED</code> に入った時点で起動する。</div>
+
+</div>
+</foreignObject>
+</svg>

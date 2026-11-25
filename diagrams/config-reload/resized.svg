@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="254" viewBox="0 0 880 254" role="img" aria-label="resized の program で、index ごとに起きること">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.f{padding:18px;width:880px;display:flex;flex-direction:column;gap:10px}
+.c{border-radius:6px;padding:7px 10px;border:1px solid;border-left-width:4px;font-size:13px;line-height:1.5}
+.go{background:var(--green-bg);border-color:var(--green)}
+.sig{background:var(--amber-bg);border-color:var(--amber)}
+.rsv{background:var(--blue-bg);border-color:var(--blue)}
+.off{background:var(--purple-bg);border-color:var(--purple)}
+.no{background:var(--bg);border-color:var(--border);border-left-color:var(--gray);color:var(--muted)}
+.pl{background:var(--surface);border-color:var(--border)}
+.h{font-size:12px;color:var(--muted);padding:0 10px}
+.rh{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:6px 10px;border-radius:6px;background:var(--surface);border:1px solid var(--border);font-size:12px}
+.n{font-size:12px;color:var(--muted);line-height:1.6}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);align-items:center;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid;border-left-width:3px;margin-right:5px;vertical-align:-2px}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.p{display:flex;flex-direction:column;gap:6px}
+.pt{font-size:13px;font-weight:600}
+.ix{display:flex;gap:10px;align-items:baseline}
+.ix>code{font-weight:700;flex:none}
+.gone{border-style:dashed;background:var(--bg);border-color:var(--border);color:var(--muted);border-left-width:1px}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="253" rx="8"/>
+<foreignObject x="0" y="0" width="880" height="254">
+<div xmlns="http://www.w3.org/1999/xhtml" class="x f">
+
+<div class="two">
+  <div class="p">
+    <div class="pt"><code>numprocs: 2 → 4</code></div>
+    <div class="c no ix"><code>batch:0</code><span>同じ pid のまま動き続ける。spec だけを差し替える</span></div>
+    <div class="c no ix"><code>batch:1</code><span>同じ pid のまま動き続ける。spec だけを差し替える</span></div>
+    <div class="c go ix"><code>batch:2</code><span><code>autostart</code> に従って起動する（added と同じ規則）</span></div>
+    <div class="c go ix"><code>batch:3</code><span><code>autostart</code> に従って起動する（added と同じ規則）</span></div>
+  </div>
+  <div class="p">
+    <div class="pt"><code>numprocs: 4 → 2</code></div>
+    <div class="c no ix"><code>batch:0</code><span>触らない。spec だけを差し替える</span></div>
+    <div class="c no ix"><code>batch:1</code><span>触らない。spec だけを差し替える</span></div>
+    <div class="c sig ix"><code>batch:2</code><span>止める（removed と同じ規則）</span></div>
+    <div class="c sig ix"><code>batch:3</code><span>止める（removed と同じ規則）</span></div>
+  </div>
+</div>
+<div class="n">残る index の spec で違うのは <code>Numprocs</code> だけなので、子の動き方は変わらない。色は removed、added / changed の図と同じで、緑が起動、黄が停止。</div>
+
+</div>
+</foreignObject>
+</svg>

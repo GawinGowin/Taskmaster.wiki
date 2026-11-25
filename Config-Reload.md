@@ -18,6 +18,11 @@ SIGHUP は `evSignal` の分岐で判定し、shutdown 中なら `msg=signal sig
 
 `reload(by)` は次の順に処理する。
 
+![reload(by) の 7 つの手順と、失敗しうる手順と適用する手順の境界](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/config-reload/flow.svg)
+
+<details>
+<summary>箇条書きで見る</summary>
+
 1. 起動時に `-c` で受けたパスの設定ファイルを `config.Load` で読む
 2. 今の設定と新しい設定を program ごとに比べ、5 種類に分ける（[差分の分け方](#差分の分け方)）
 3. 新しい設定の出力先（`stdout` / `stderr`）を `sinkFor` で開く
@@ -25,6 +30,8 @@ SIGHUP は `evSignal` の分岐で判定し、shutdown 中なら `msg=signal sig
 5. program 名の昇順に差分を適用する（[プロセスごとの動作](#プロセスごとの動作)）
 6. `cfg` を新しい設定に替え、`order` を新しい設定の program 名の昇順で作り直す。補完の候補（program 名と `numprocs`）を作り直し、`publishNames()` で差し替える
 7. 応答の行を返す。SIGHUP から呼んだときは、呼び出し元が捨てる
+
+</details>
 
 1〜3 のどこかで失敗したら、何も適用せずに `msg=reload` を ERROR で書き、シェルには `reload: ERROR (<エラー文>)` を返す。
 失敗しうる処理（読み込み、検証、出力先を開く）を適用より前に済ませるのは、適用の途中で失敗すると、一部の program だけが新しい設定になった状態が残るから。
@@ -40,6 +47,11 @@ SIGHUP は `evSignal` の分岐で判定し、shutdown 中なら `msg=signal sig
 差分は program ごとに出す。program の同一性は、`Config.Programs` のキーである program 名だけで決める。
 次の表の「両方」は、今の設定と新しい設定の `Programs` を指す。
 
+![program ごとの差分の 5 種類と、種類ごとの動作](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/config-reload/diff-kinds.svg)
+
+<details>
+<summary>表で見る</summary>
+
 | 種類 | 条件 |
 |---|---|
 | added | program 名が新しい設定にだけある |
@@ -47,6 +59,8 @@ SIGHUP は `evSignal` の分岐で判定し、shutdown 中なら `msg=signal sig
 | resized | program 名が両方にあり、`numprocs` だけが違う |
 | changed | program 名が両方にあり、`numprocs` 以外のどれかが違う |
 | unchanged | program 名が両方にあり、すべて同じ |
+
+</details>
 
 名前だけを変えた program は、旧名が removed、新名が added になる。`cmd` を書き換えても、名前が同じなら changed になる。
 
@@ -76,12 +90,19 @@ resized かどうかは、両方の `Numprocs` を 0 にしたコピーを比べ
 program を `groups` からすぐ外し、全プロセスに `stop(by=reload)` を呼ぶ。
 `order` からは、手順 6 で新しい設定から作り直すときに外れる。1 回の reload は 1 つのイベントの処理の中で終わるので、`status` にも補完の候補にもすぐ出なくなる。
 
+![removed の program のプロセスに対する、状態ごとの動作と byID から外す場所](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/config-reload/removed.svg)
+
+<details>
+<summary>表で見る</summary>
+
 | 状態 | 動作 |
 |---|---|
 | `STARTING` / `RUNNING` | 停止シグナルを送る。`STOPPED` に入ったら `byID` から外す |
 | `BACKOFF` | 再試行を取り消して `STOPPED` にし、`byID` から外す |
 | `STOPPING` | 予約があれば外す。`STOPPED` に入ったら `byID` から外す |
 | `STOPPED` / `EXITED` / `FATAL` | `byID` から外す |
+
+</details>
 
 `byID` に `STOPPED` まで残すのは、子の `evExited` と `evStopTimeout` を `byID` で引くから。
 先に外すと、`stoptime` を過ぎても `SIGKILL` を送らず、`STOPPING → STOPPED` の行も書かれない。
@@ -101,6 +122,11 @@ shutdown の完了判定（`isAllTerminal`）は `groups` ではなく `byID` �
 `name:index` のプロセスがすでに `byID` にあれば、作らずにそれを使う。changed の program はすべてこれに当たる。
 removed で止めている途中の program を次の reload で足し直したときも、これに当たる。`byID` に無ければ `STOPPED` のプロセスを作る。
 
+![added と changed の program のプロセスに対する、状態ごとの動作](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/config-reload/added-changed.svg)
+
+<details>
+<summary>表で見る</summary>
+
 | 状態 | 動作 |
 |---|---|
 | `STARTING` / `RUNNING` | 古い spec で停止シグナルを送ってから spec を差し替え、予約を立てる |
@@ -108,6 +134,8 @@ removed で止めている途中の program を次の reload で足し直した�
 | `STOPPING`（予約あり） | spec を差し替える。予約はそのまま |
 | `STOPPING`（予約なし） | spec を差し替える。新しい `autostart` が true なら予約を立てる |
 | `STOPPED` / `EXITED` / `FATAL` | spec を差し替える。新しい `autostart` が true なら `retries` を 0 に戻して起動する |
+
+</details>
 
 **動いていたプロセスは `autostart` によらず新しい spec で起動し直し、止まっていたプロセスは新しい `autostart` に従う。**
 動いていたプロセスとは `STARTING` / `RUNNING` / `BACKOFF` と、予約のある `STOPPING`。
@@ -126,6 +154,8 @@ removed で止めている途中の program を次の reload で足し直した�
 残る index のプロセスは状態に触らず、spec だけを差し替える。違うのは `Numprocs` だけなので、子の動き方は変わらない。
 
 `2 → 4` なら、`:0` と `:1` は同じ pid のまま動き続け、`:2` と `:3` が `autostart` に従って起動する。`4 → 2` なら `:2` と `:3` を止め、`:0` と `:1` には触らない。
+
+![resized の program で、index ごとに起きること](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/config-reload/resized.svg)
 
 resized は added / changed と同じく、新しい `numprocs` までの各 index を `byID` から引き（無ければ作り）、新しい `ProgramGroup` に入れる。
 違うのは、古い `numprocs` より小さい index に spec を差し替える規則を当てず、spec の差し替えだけをすること。
