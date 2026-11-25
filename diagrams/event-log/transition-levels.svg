@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="578" viewBox="0 0 880 578" role="img" aria-label="状態遷移ごとの msg=transition の行のレベル">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.node rect{stroke-width:1.5}
+.node text{font-family:var(--mono);font-weight:700;font-size:14px;text-anchor:middle}
+.a{fill:none;stroke-width:1.5}
+.i{stroke:var(--muted)}
+.w{stroke:var(--amber);stroke-width:3}
+.e{stroke:var(--red);stroke-width:3}
+.h-i{fill:var(--muted)}.h-w{fill:var(--amber)}.h-e{fill:var(--red)}
+.init{fill:var(--muted)}
+.small{font-size:12px}
+.wt{fill:var(--amber);font-weight:700}
+.et{fill:var(--red);font-weight:700}
+.sep{stroke:var(--border)}
+</style>
+<defs>
+<marker id="h-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="h-i" d="M0 0L10 5L0 10z"/></marker>
+<marker id="h-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path class="h-w" d="M0 0L10 5L0 10z"/></marker>
+<marker id="h-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path class="h-e" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="frame" x="0.5" y="0.5" width="879" height="577" rx="8"/>
+
+<circle class="init" cx="20" cy="200" r="5"/>
+<path class="a i" marker-end="url(#h-i)" d="M26 200 H45"/>
+<path class="a i" marker-end="url(#h-i)" d="M175 200 H320"/>
+<path class="a i" marker-end="url(#h-i)" d="M500 200 H675"/>
+<path class="a i" marker-end="url(#h-i)" d="M345 70 H118 Q110 70 110 78 V180"/>
+<path class="a i" marker-end="url(#h-i)" d="M410 180 V90"/>
+<path class="a i" marker-end="url(#h-i)" d="M740 180 V78 Q740 70 732 70 H475"/>
+<path class="a i" marker-end="url(#h-i)" d="M675 350 H470 Q462 350 462 342 V220"/>
+<path class="a i" marker-end="url(#h-i)" d="M440 450 V220"/>
+<path class="a i" marker-end="url(#h-i)" d="M358 330 V220"/>
+<path class="a i" marker-end="url(#h-i)" d="M280 350 H118 Q110 350 110 342 V220"/>
+<path class="a i" marker-end="url(#h-i)" d="M722 220 V330"/>
+<text x="714" y="270" class="small" text-anchor="end">INFO</text>
+<text x="714" y="286" class="small mono" text-anchor="end">expected=true</text>
+
+<path class="a w" marker-end="url(#h-w)" d="M758 220 V330"/>
+<text x="768" y="270" class="small wt">WARN</text>
+<text x="768" y="286" class="small mono">expected=false</text>
+<path class="a w" marker-end="url(#h-w)" d="M335 220 V330"/>
+<text x="325" y="280" class="small wt" text-anchor="end">WARN</text>
+<path class="a e" marker-end="url(#h-e)" d="M345 370 V462 Q345 470 353 470 H420"/>
+<text x="335" y="425" class="small et" text-anchor="end">ERROR</text>
+
+<g class="node st-stopping"><rect class="st-box" x="345" y="50" width="130" height="40" rx="6"/><text class="st-text" x="410" y="75">STOPPING</text></g>
+<g class="node st-stopped"><rect class="st-box" x="45" y="180" width="130" height="40" rx="6"/><text class="st-text" x="110" y="205">STOPPED</text></g>
+<g class="node st-starting"><rect class="st-box" x="320" y="180" width="180" height="40" rx="6"/><text class="st-text" x="410" y="205">STARTING</text></g>
+<g class="node st-running"><rect class="st-box" x="675" y="180" width="130" height="40" rx="6"/><text class="st-text" x="740" y="205">RUNNING</text></g>
+<g class="node st-exited"><rect class="st-box" x="675" y="330" width="130" height="40" rx="6"/><text class="st-text" x="740" y="355">EXITED</text></g>
+<g class="node st-backoff"><rect class="st-box" x="280" y="330" width="130" height="40" rx="6"/><text class="st-text" x="345" y="355">BACKOFF</text></g>
+<g class="node st-fatal"><rect class="st-box" x="420" y="450" width="130" height="40" rx="6"/><text class="st-text" x="485" y="475">FATAL</text></g>
+
+<line class="sep" x1="20" y1="510" x2="860" y2="510"/>
+<path class="a i" marker-end="url(#h-i)" d="M24 532 H68"/><text x="80" y="536" class="small">INFO。印の無い矢印はすべて INFO</text>
+<path class="a w" marker-end="url(#h-w)" d="M330 532 H374"/><text x="386" y="536" class="small">WARN</text>
+<path class="a e" marker-end="url(#h-e)" d="M460 532 H504"/><text x="516" y="536" class="small">ERROR</text>
+<text x="24" y="560" class="small muted">→ FATAL は、delay の無い → BACKOFF と 2 行セットで出る</text>
+</svg>

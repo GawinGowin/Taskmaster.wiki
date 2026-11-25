@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="256" viewBox="0 0 880 256" role="img" aria-label="イベントログの 1 行の形">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.small{font-size:12px}
+.term{fill:var(--surface);stroke:var(--border)}
+.t{font-family:var(--mono);font-size:12.5px}
+.hl{fill:var(--blue-bg);stroke:var(--blue)}
+.dim{stroke:var(--blue);fill:none}
+.badge{fill:var(--blue)}
+.bn{fill:#fff;font-size:11px;font-weight:700;text-anchor:middle}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="255" rx="8"/>
+<circle class="badge" cx="272" cy="22" r="9"/><text x="272" y="26" class="bn">1</text>
+<path class="dim" d="M40 42 v-5 h465 v5"/>
+<rect class="term" x="30" y="46" width="820" height="64" rx="6"/>
+<rect class="hl" x="395" y="56" width="110" height="20" rx="3"/>
+<rect class="hl" x="36" y="82" width="110" height="20" rx="3"/>
+<text x="40" y="71" class="t">time=2026-09-27T20:01:06.012+09:00</text>
+<text x="310" y="71" class="t">level=WARN</text>
+<text x="400" y="71" class="t">msg=transition</text>
+<circle class="badge" cx="520" cy="66" r="9"/><text x="520" y="70" class="bn">2</text>
+<text x="40" y="97" class="t">id=crashloop:0</text>
+<circle class="badge" cx="160" cy="92" r="9"/><text x="160" y="96" class="bn">3</text>
+<text x="180" y="97" class="t">from=RUNNING</text>
+<text x="285" y="97" class="t">to=EXITED</text>
+<text x="368" y="97" class="t">gen=1</text>
+<text x="420" y="97" class="t">pid=48213</text>
+<text x="503" y="97" class="t">exitcode=42</text>
+<text x="601" y="97" class="t">expected=false</text>
+<path class="dim" d="M40 114 v5 h672 v-5"/>
+<circle class="badge" cx="376" cy="134" r="9"/><text x="376" y="138" class="bn">4</text>
+
+<circle class="badge" cx="40" cy="166" r="9"/><text x="40" y="170" class="bn">1</text>
+<text x="58" y="170" class="small">どの行も time level msg で始まる。時刻はローカルタイムゾーン、ミリ秒</text>
+<circle class="badge" cx="40" cy="188" r="9"/><text x="40" y="192" class="bn">2</text>
+<text x="58" y="192" class="small">msg は固定の 9 語。自由文は無い</text>
+<circle class="badge" cx="40" cy="210" r="9"/><text x="40" y="214" class="bn">3</text>
+<text x="58" y="214" class="small">id は name:index。numprocs: 1 でも healthy:0</text>
+<circle class="badge" cx="40" cy="232" r="9"/><text x="40" y="236" class="bn">4</text>
+<text x="58" y="236" class="small">msg ごとに決まった属性が、決まった順序で並ぶ。無い属性は出さない（pid=0 や err="" は書かない）。シグナルは番号（signal=9）</text>
+<text x="850" y="170" class="small muted" text-anchor="end">実際のログでは 1 行。図では 2 行に分けた</text>
+</svg>

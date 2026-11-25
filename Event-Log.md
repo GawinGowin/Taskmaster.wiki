@@ -31,6 +31,8 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 
 行は `time` `level` `msg` で始まり、その後ろには `msg` ごとに決まった属性が決まった順序で並ぶ（`log/slog` の TextHandler）。
 
+![イベントログの 1 行の形](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/event-log/line-anatomy.svg)
+
 - `msg` は固定の 9 語（[下の表](#msg-の語彙)）。自由文は無い
 - `id` は `name:index`。`numprocs: 1` でも `healthy:0`
 - シグナルは番号（`signal=9` `stopsignal=15`）。名前が要れば `kill -l 9`
@@ -78,6 +80,8 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 
 「死に方」は `exitcode`（自分で exit した）、`signal`（シグナルで死んだ）、`err`（exec か `wait` 自体が失敗した）のどれか 1 つ。
 
+![状態遷移ごとの msg=transition の行のレベル](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/event-log/transition-levels.svg)
+
 | 遷移 | level | 追加の属性 | 例 |
 |---|---|---|---|
 | `STOPPED` / `EXITED` / `BACKOFF` / `FATAL` → `STARTING` | INFO | シェルからの起動なら `by` | `from=EXITED to=STARTING gen=2`、`from=FATAL to=STARTING gen=5 by=shell` |
@@ -100,6 +104,8 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 
 `configs/taskmasterd.yaml` で起動し、しばらくして `SIGINT` を送ったときの抜粋。時刻と pid は説明用で、関係ない program は省いてある。
 program の中身は[検証シナリオ](Test-Scenarios)。
+
+![「例」のログを、プロセスごとの状態の横棒に並べた図](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/event-log/example-timeline.svg)
 
 ```
 time=2026-09-27T20:01:02.001+09:00 level=INFO msg=startup self=48200 version=dev config=configs/taskmasterd.yaml

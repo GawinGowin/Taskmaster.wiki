@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="372" viewBox="0 0 880 372" role="img" aria-label="「例」のログを、プロセスごとの状態の横棒に並べた図">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.small{font-size:12px}
+.id{font-family:var(--mono);font-size:12.5px}
+.bar text{font-family:var(--mono);font-size:12px}
+.mw{fill:var(--amber);stroke:var(--bg);stroke-width:1.5}
+.me{fill:var(--red);stroke:var(--bg);stroke-width:1.5}
+.axis{stroke:var(--muted)}
+.ev{stroke:var(--muted);stroke-dasharray:3 3}
+.badge{fill:var(--blue)}
+.bn{fill:#fff;font-size:11px;font-weight:700;text-anchor:middle}
+.c{text-anchor:middle}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="371" rx="8"/>
+<line class="ev" x1="140" y1="48" x2="140" y2="222"/><text x="140" y="40" class="small mono">msg=startup</text>
+<line class="ev" x1="423.2" y1="48" x2="423.2" y2="222"/><text x="419.2" y="40" class="small" text-anchor="end">SIGINT（action=shutdown）</text>
+<line class="ev" x1="456.8" y1="48" x2="456.8" y2="222"/><text x="460.8" y="40" class="small">2 回目の SIGINT（action=ignore）</text>
+<line class="ev" x1="813.4" y1="48" x2="813.4" y2="222"/><text x="813.4" y="40" class="small mono" text-anchor="end">msg=exit</text>
+<text x="20" y="90" class="id">earlyexit:0</text>
+<circle class="badge" cx="121" cy="85" r="9"/><text x="121" y="89" class="bn">1</text>
+<g class="bar st-starting"><rect class="st-box" x="140.2" y="74" width="49.8" height="22" rx="3"/></g>
+<g class="bar st-backoff"><rect class="st-box" x="190.0" y="74" width="24.0" height="22" rx="3"/></g>
+<g class="bar st-starting"><rect class="st-box" x="214.0" y="74" width="49.8" height="22" rx="3"/></g>
+<g class="bar st-backoff"><rect class="st-box" x="263.8" y="74" width="48.1" height="22" rx="3"/></g>
+<g class="bar st-starting"><rect class="st-box" x="311.9" y="74" width="49.9" height="22" rx="3"/></g>
+<g class="bar st-fatal"><rect class="st-box" x="361.8" y="74" width="18.2" height="22" rx="3"/></g>
+<g class="bar st-fatal"><rect class="st-box" x="404" y="74" width="432" height="22" rx="3"/><text class="st-text" x="412" y="89">FATAL</text></g>
+<circle class="mw" cx="190.0" cy="74" r="4.5"/>
+<circle class="mw" cx="263.8" cy="74" r="4.5"/>
+<circle class="mw" cx="356.8" cy="74" r="4.5"/>
+<circle class="me" cx="366.8" cy="74" r="4.5"/>
+<text x="20" y="126" class="id">crashloop:0</text>
+<circle class="badge" cx="121" cy="121" r="9"/><text x="121" y="125" class="bn">2</text>
+<g class="bar st-starting"><rect class="st-box" x="140.1" y="110" width="144.2" height="22" rx="3"/><text class="st-text" x="148.1" y="125">STARTING</text></g>
+<g class="bar st-running"><rect class="st-box" x="284.3" y="110" width="48.3" height="22" rx="3"/></g>
+<g class="bar st-starting"><rect class="st-box" x="332.6" y="110" width="47.4" height="22" rx="3"/></g>
+<g class="bar st-running"><rect class="st-box" x="404" y="110" width="19.2" height="22" rx="3"/></g>
+<g class="bar st-stopping"><rect class="st-box" x="423.2" y="110" width="3.6" height="22" rx="3"/></g>
+<g class="bar st-stopped"><rect class="st-box" x="426.8" y="110" width="409.2" height="22" rx="3"/><text class="st-text" x="434.8" y="125">STOPPED</text></g>
+<circle class="mw" cx="332.6" cy="110" r="4.5"/>
+<text x="20" y="162" class="id">healthy:0</text>
+<g class="bar st-starting"><rect class="st-box" x="140.3" y="146" width="144.1" height="22" rx="3"/><text class="st-text" x="148.3" y="161">STARTING</text></g>
+<g class="bar st-running"><rect class="st-box" x="284.4" y="146" width="95.6" height="22" rx="3"/><text class="st-text" x="292.4" y="161">RUNNING</text></g>
+<g class="bar st-running"><rect class="st-box" x="404" y="146" width="19.2" height="22" rx="3"/></g>
+<g class="bar st-stopping"><rect class="st-box" x="423.2" y="146" width="3.7" height="22" rx="3"/></g>
+<g class="bar st-stopped"><rect class="st-box" x="426.9" y="146" width="409.1" height="22" rx="3"/><text class="st-text" x="434.9" y="161">STOPPED</text></g>
+<text x="20" y="198" class="id">stubborn:0</text>
+<circle class="badge" cx="121" cy="193" r="9"/><text x="121" y="197" class="bn">3</text>
+<g class="bar st-running"><rect class="st-box" x="404" y="182" width="19.2" height="22" rx="3"/></g>
+<g class="bar st-stopping"><rect class="st-box" x="423.2" y="182" width="240.2" height="22" rx="3"/><text class="st-text" x="431.2" y="197">STOPPING</text></g>
+<g class="bar st-stopped"><rect class="st-box" x="663.4" y="182" width="172.6" height="22" rx="3"/><text class="st-text" x="671.4" y="197">STOPPED</text></g>
+<circle class="mw" cx="663.3" cy="182" r="4.5"/>
+<line class="axis" x1="140" y1="222" x2="380" y2="222"/><line class="axis" x1="404" y1="222" x2="836" y2="222"/>
+<line class="axis" x1="140" y1="222" x2="140" y2="227"/><text x="140" y="241" class="small muted c">02</text><line class="axis" x1="188" y1="222" x2="188" y2="227"/><text x="188" y="241" class="small muted c">03</text><line class="axis" x1="236" y1="222" x2="236" y2="227"/><text x="236" y="241" class="small muted c">04</text><line class="axis" x1="284" y1="222" x2="284" y2="227"/><text x="284" y="241" class="small muted c">05</text><line class="axis" x1="332" y1="222" x2="332" y2="227"/><text x="332" y="241" class="small muted c">06</text><line class="axis" x1="380" y1="222" x2="380" y2="227"/><text x="380" y="241" class="small muted c">07</text><line class="axis" x1="404" y1="222" x2="404" y2="227"/><text x="404" y="241" class="small muted c">13</text><line class="axis" x1="452" y1="222" x2="452" y2="227"/><text x="452" y="241" class="small muted c">14</text><line class="axis" x1="500" y1="222" x2="500" y2="227"/><text x="500" y="241" class="small muted c">15</text><line class="axis" x1="548" y1="222" x2="548" y2="227"/><text x="548" y="241" class="small muted c">16</text><line class="axis" x1="596" y1="222" x2="596" y2="227"/><text x="596" y="241" class="small muted c">17</text><line class="axis" x1="644" y1="222" x2="644" y2="227"/><text x="644" y="241" class="small muted c">18</text><line class="axis" x1="692" y1="222" x2="692" y2="227"/><text x="692" y="241" class="small muted c">19</text><line class="axis" x1="740" y1="222" x2="740" y2="227"/><text x="740" y="241" class="small muted c">20</text><line class="axis" x1="788" y1="222" x2="788" y2="227"/><text x="788" y="241" class="small muted c">21</text>
+<text x="392" y="226" class="small muted c">略</text>
+<text x="20" y="241" class="small muted">20:01 の秒</text>
+
+<text x="20" y="270" class="small"><tspan class="b">丸は WARN / ERROR の行。</tspan>黄が WARN、赤が ERROR。棒の色は状態（青 STARTING、緑 RUNNING、紫 BACKOFF、黄 STOPPING、灰 STOPPED、赤 FATAL）</text>
+<circle class="badge" cx="30" cy="294" r="9"/><text x="30" y="298" class="bn">1</text>
+<text x="48" y="298" class="small">earlyexit:0 が 3 回起動に失敗し、startretries: 2 を超えたので FATAL。3 回目は delay が無く、同じ時刻に → FATAL が続く</text>
+<circle class="badge" cx="30" cy="318" r="9"/><text x="30" y="322" class="bn">2</text>
+<text x="48" y="322" class="small">crashloop:0 が exitcode=42 で予期せず死んだ（直後に autorestart で再起動）</text>
+<circle class="badge" cx="30" cy="342" r="9"/><text x="30" y="346" class="bn">3</text>
+<text x="48" y="346" class="small">stubborn:0 が shutdown の SIGTERM で止まらず、5 秒後に SIGKILL された</text>
+</svg>
