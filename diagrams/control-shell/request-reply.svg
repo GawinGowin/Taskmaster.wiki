@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="470" viewBox="0 0 880 470" role="img" aria-label="シェルが要求を送り、ループが応答を返すまで。シェルがブロックする 3 か所">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.small{font-size:12px}
+.box{fill:var(--surface);stroke:var(--border);stroke-width:1.5}
+.life{stroke:var(--border);stroke-width:1.5}
+.act{fill:var(--bg);stroke:var(--muted)}
+.a{fill:none;stroke:var(--fg);stroke-width:1.5}
+.d{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-dasharray:6 4}
+.h{fill:var(--fg)}
+.badge{fill:var(--amber)}
+.bn{fill:var(--bg);font-size:11px;font-weight:700;text-anchor:middle}
+.note{fill:var(--amber-bg);stroke:var(--amber)}
+.sep{stroke:var(--border)}
+</style>
+<defs>
+<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="h" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="frame" x="0.5" y="0.5" width="879" height="469" rx="8"/>
+
+<line class="life" x1="130" y1="56" x2="130" y2="330"/>
+<line class="life" x1="470" y1="56" x2="470" y2="330"/>
+<line class="life" x1="750" y1="56" x2="750" y2="330"/>
+<rect class="box" x="60" y="24" width="140" height="32" rx="6"/><text x="130" y="45" class="b" text-anchor="middle">シェル</text>
+<rect class="box" x="400" y="24" width="140" height="32" rx="6"/><text x="470" y="45" class="mono b" text-anchor="middle">events chan</text>
+<rect class="box" x="680" y="24" width="140" height="32" rx="6"/><text x="750" y="45" class="b" text-anchor="middle">Run() のループ</text>
+
+<rect class="act" x="124" y="74" width="12" height="30" rx="2"/>
+<circle class="badge" cx="106" cy="89" r="9"/><text x="106" y="93" class="bn">1</text>
+<text x="146" y="93" class="small">Readline() → 字句解析 → 構文解析</text>
+
+<path class="a" marker-end="url(#h)" d="M136 140 H470"/>
+<circle class="badge" cx="106" cy="140" r="9"/><text x="106" y="144" class="bn">2</text>
+<text x="300" y="132" class="mono small" text-anchor="middle">要求{cmd, targets, reply}</text>
+
+<path class="a" marker-end="url(#h)" d="M470 172 H744"/>
+<text x="607" y="164" class="small" text-anchor="middle">要求</text>
+
+<rect class="act" x="744" y="186" width="12" height="30" rx="2"/>
+<text x="736" y="205" class="small" text-anchor="end">意味解析、stop(p, by="shell") など</text>
+
+<path class="d" marker-end="url(#h)" d="M744 252 H136"/>
+<circle class="badge" cx="106" cy="252" r="9"/><text x="106" y="256" class="bn">3</text>
+<text x="440" y="244" class="small" text-anchor="middle">reply に応答の行</text>
+
+<rect class="act" x="124" y="278" width="12" height="30" rx="2"/>
+<text x="146" y="297" class="small">結果を表示して次の Readline()</text>
+
+<line class="sep" x1="20" y1="344" x2="860" y2="344"/>
+<text x="30" y="368" class="small b">シェルがブロックする 3 か所と、Run() から戻ったあとの解き方</text>
+<circle class="badge" cx="40" cy="390" r="9"/><text x="40" y="394" class="bn">1</text>
+<text x="58" y="394" class="small">Readline() の中。端末からのキー入力を待つ。channel では解けないので、クローズ用 goroutine が rl.Close() を呼ぶ</text>
+<circle class="badge" cx="40" cy="414" r="9"/><text x="40" y="418" class="bn">2</text>
+<text x="58" y="418" class="small">events への送信。select で &lt;-done も一緒に見る</text>
+<circle class="badge" cx="40" cy="438" r="9"/><text x="40" y="442" class="bn">3</text>
+<text x="58" y="442" class="small">reply からの受信。select で &lt;-done も一緒に見る</text>
+<text x="850" y="430" class="small muted" text-anchor="end">2 と 3 で done が閉じていたら、送らずに（待たずに）終了する</text>
+</svg>

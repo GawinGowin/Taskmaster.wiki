@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="290" viewBox="0 0 880 290" role="img" aria-label="Ctrl-C を押したのが Readline() の中か外かで変わる行き先">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.small{font-size:12px}
+.ok{fill:var(--green-bg);stroke:var(--green)}
+.wait{fill:var(--gray-bg);stroke:var(--gray)}
+.bolt{fill:none;stroke-width:2}
+.bg{stroke:var(--green)}
+.br{stroke:var(--red)}
+.gt{fill:var(--green)}
+.rt{fill:var(--red)}
+.lead{fill:none;stroke-dasharray:3 3}
+.sep{stroke:var(--border)}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="289" rx="8"/>
+<text x="30" y="32" class="small muted">シェル goroutine の時間の流れ。Readline() の間だけ端末は raw mode になり、ISIG が落ちる</text>
+
+<rect class="ok" x="30" y="74" width="300" height="30" rx="4"/>
+<text x="42" y="94" class="small">Readline() の中（プロンプト表示中）</text>
+<rect class="wait" x="330" y="74" width="250" height="30" rx="4"/>
+<text x="342" y="94" class="small">Readline() の外（応答を待っている間など）</text>
+<rect class="ok" x="580" y="74" width="270" height="30" rx="4"/>
+<text x="592" y="94" class="small">Readline() の中</text>
+
+<path class="bolt bg" d="M250 46 l-7 12 h8 l-7 12"/>
+<text x="258" y="58" class="small gt b">Ctrl-C</text>
+<path class="bolt br" d="M520 46 l-7 12 h8 l-7 12"/>
+<text x="528" y="58" class="small rt b">Ctrl-C</text>
+
+<path class="lead bg" d="M246 104 V128"/>
+<path class="lead br" d="M516 104 V128"/>
+
+<text x="30" y="146" class="small gt b">Readline() の中で押したとき</text>
+<text x="30" y="168" class="small">1 バイト（0x03）として readline が読み、</text>
+<text x="30" y="186" class="small">ErrInterrupt を返す</text>
+<text x="30" y="210" class="small b">プロンプトに戻る。ループには何も送らない</text>
+
+<text x="440" y="146" class="small rt b">Readline() の外で押したとき</text>
+<text x="440" y="168" class="small">端末ドライバが SIGINT を送り、シグナル変換 goroutine が</text>
+<text x="440" y="186" class="small">evSignal にする</text>
+<text x="440" y="210" class="small b">shutdown（この扱いは未決）</text>
+
+<line class="sep" x1="20" y1="232" x2="860" y2="232"/>
+<text x="30" y="254" class="small">別の端末から kill -INT / kill -TERM を送ったときは、どちらの間でも evSignal になり、shutdown する。</text>
+<text x="30" y="273" class="small">子はそれぞれ別のプロセスグループにいるので、どの場合も子には SIGINT が届かない。</text>
+</svg>

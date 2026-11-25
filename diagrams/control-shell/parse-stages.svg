@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="262" viewBox="0 0 880 262" role="img" aria-label="コマンドの解析の 3 段階と、段階ごとに失敗したときの扱い">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.f{padding:18px;width:880px;display:flex;flex-direction:column;gap:8px}
+.g{display:grid;grid-template-columns:1fr 22px 1fr 22px 1fr;gap:4px;align-items:stretch}
+.where{font-size:12px;font-weight:600;text-align:center;border-radius:6px;padding:3px 0;border:1px solid var(--border);background:var(--surface)}
+.ar{display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.s{border:1px solid var(--border);border-radius:6px;background:var(--surface);padding:8px 12px;font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:4px}
+.s b{font-size:14px}
+.fail{border:1px solid;border-left-width:4px;border-radius:6px;padding:6px 10px;font-size:12.5px;line-height:1.5}
+.r{background:var(--red-bg);border-color:var(--red)}
+.no{background:var(--bg);border-color:var(--border);border-left-color:var(--gray);color:var(--muted)}
+.h{font-size:12px;color:var(--muted)}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="261" rx="8"/>
+<foreignObject x="0" y="0" width="880" height="262">
+<div xmlns="http://www.w3.org/1999/xhtml" class="x f">
+  <div class="g">
+    <div class="where" style="grid-column:1 / 4">シェル</div><div></div><div class="where">ループ</div>
+
+    <div class="s"><b>字句解析</b><span><code>strings.Fields(line)</code> で argv に分ける</span></div>
+    <div class="ar">▶</div>
+    <div class="s"><b>構文解析（純関数）</b><span><code>argv[0]</code> をディスパッチ表で引き、引数の数を確かめ、対象を <code>name</code> / <code>name:index</code> / <code>all</code> に分ける</span></div>
+    <div class="ar">▶</div>
+    <div class="s"><b>意味解析</b><span>対象の形を構文解析と同じ <code>checkTarget</code> でもう一度確かめ、その名前があるか、index が <code>numprocs</code> の範囲内か、今の状態で受け付けるかを見る</span></div>
+
+    <div class="h" style="grid-column:1 / 6">失敗したら</div>
+    <div class="fail no">失敗しない。argv が空ならプロンプトに戻る</div>
+    <div></div>
+    <div class="fail r">エラーを出してプロンプトに戻る。ループには送らない</div>
+    <div></div>
+    <div class="fail r">応答でエラーを返す</div>
+  </div>
+</div>
+</foreignObject>
+</svg>

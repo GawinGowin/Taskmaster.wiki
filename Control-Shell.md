@@ -31,11 +31,18 @@ taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンド�
 
 シェルとループは、向きの異なる 3 本の channel でつながる。型はシェル側から見たものを書く。
 
+![シェルとループの間の 3 本の channel と、シェルから main へ向かう exited](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/control-shell/channels.svg)
+
+<details>
+<summary>表で見る</summary>
+
 | channel | シェル側の型 | 送信側 | 受信側 | 閉じるか |
 |---|---|---|---|---|
 | `events` | `chan<- event`（送信専用） | シェル（ほかに watcher・タイマー・シグナル変換 goroutine） | ループ | 閉じない |
 | `reply` | `<-chan` 結果（受信専用） | ループ | シェル | 要求ごとに作り、使い捨てる |
 | `done` | `<-chan struct{}`（受信専用） | ループ（`Run()` から戻るときに `close`） | シェル、クローズ用 goroutine | `close` だけで知らせる。値は送らない |
+
+</details>
 
 - シェル側の channel の型は片方向にする。シェルが `events` から受信したり、`done` を `close` したりするコードはコンパイルが通らない。
   `events` の `close` も、送信専用にしておけば型で禁止できる（送り手が複数いるので、誰かが閉じたあとに別の送り手が送ると panic する）
@@ -106,11 +113,18 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
 
 ## コマンドの解析は 3 段階
 
+![コマンドの解析の 3 段階と、段階ごとに失敗したときの扱い](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/control-shell/parse-stages.svg)
+
+<details>
+<summary>表で見る</summary>
+
 | 段階 | どこで | すること | 失敗したら |
 |---|---|---|---|
 | 字句解析 | シェル | `strings.Fields(line)` で argv に分ける。空ならプロンプトに戻る | — |
 | 構文解析 | シェル（純関数） | `argv[0]` をディスパッチ表で引き、引数の数を確かめ、対象を `name` / `name:index` / `all` に分ける（`strings.Cut` で分け、index は 1 バイトずつ `0`〜`9` かを見る） | エラーを出してプロンプトに戻る。ループには送らない |
 | 意味解析 | ループ | 対象の形を構文解析と同じ `checkTarget` でもう一度確かめ、その名前があるか、index が `numprocs` の範囲内か、今の状態で受け付けるかを見る | 応答でエラーを返す |
+
+</details>
 
 - 引用符は解釈しない。引数に空白が入ることは無いから。
   program 名は設定を読む時点で英数字と `_` `.` `-` に限られ（[`validateProgramNames`](https://github.com/GawinGowin/Taskmaster/blob/4a421ab/internal/config/load.go#L13-L35)）、
@@ -128,23 +142,7 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
 
 ## 要求と応答
 
-```mermaid
-sequenceDiagram
-    participant S as シェル
-    participant E as events chan
-    participant L as Run() のループ
-    S->>S: Readline() → 字句解析 → 構文解析
-    Note over S: 送るときも応答を待つときも、select で done を一緒に見る
-    alt Run() が動いている
-        S->>E: 要求{cmd, targets, reply}
-        E->>L: 要求
-        L->>L: 意味解析、stop(p, by="shell") など
-        L-->>S: reply に応答の行
-        S->>S: 結果を表示して次の Readline()
-    else done が閉じている
-        S->>S: 送らずに（待たずに）終了する
-    end
-```
+![シェルが要求を送り、ループが応答を返すまで。シェルがブロックする 3 か所](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/control-shell/request-reply.svg)
 
 - 要求は解析済みの値で、応答用の channel（`chan<- []string`）を同梱する。応答は端末に出す行の列で、ループが作る。`status` の表も、ループが `process.Table` で行にしてから返す（[スナップショット](Shell-Commands#スナップショットprocessstatus)）。シェルは受け取った行をそのまま書く
 - シェルは送るときも応答を待つときも、`done` を一緒に見る。`Run()` から戻ったあとは誰も受け取らないので、そうしないとシェルが取り残される（[ブロックを解かないと何が起きるか](#ブロックを解かないと何が起きるか)）
@@ -157,17 +155,7 @@ sequenceDiagram
 
 どこから終了を始めても、「shutdown → 全プロセスが終端状態 → `Run()` から戻る」の 1 本に合流する。シェルは自分で終了処理をしない。
 
-```mermaid
-flowchart TD
-    SIG["kill -TERM / -INT"] -->|evSignal| SD
-    QUIT["quit / Ctrl-D"] -->|要求| SD
-    SD["shutdown<br/>全プロセスに stop()"] --> TERM["全プロセスが終端状態<br/>Run() から戻る"]
-    TERM --> DONE["close(done)"]
-    DONE --> CLOSE["クローズ用 goroutine が rl.Close()"]
-    CLOSE --> EOF["Readline() が io.EOF を返す<br/>Readline() の defer が raw mode を戻す"]
-    EOF --> EXIT["シェルは done を見て終了<br/>close(exited)"]
-    EXIT --> JOIN["main が &lt;-exited から戻って return"]
-```
+![終了の流れ。どこから始めても shutdown に合流し、main が return するまで](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/control-shell/shutdown-flow.svg)
 
 - `rl.Close()` はブロックしている `Readline()` を戻らせる。
   `Operation.Close()` が内部の error channel に `io.EOF` を入れ（[operation.go#L438-L442](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L438-L442)）、
@@ -188,11 +176,18 @@ readline は `Readline()` の間だけ端末を raw mode にして `ISIG` を落
 （[term.go#L52](https://github.com/chzyer/readline/blob/v1.5.1/term.go#L52)、[operation.go#L382-L383](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L382-L383)）。
 `ISIG` が落ちている間、端末ドライバは Ctrl-C を SIGINT に変えない。そのため、同じ Ctrl-C でも押したときの状態で行き先が変わる。
 
+![Ctrl-C を押したのが Readline() の中か外かで変わる行き先](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/control-shell/ctrl-c.svg)
+
+<details>
+<summary>表で見る</summary>
+
 | いつ | 行き先 | 結果 |
 |---|---|---|
 | `Readline()` の中（プロンプト表示中） | 1 バイト（`0x03`）として readline が読み、`ErrInterrupt` を返す | プロンプトに戻る。ループには何も送らない |
 | `Readline()` の外（応答を待っている間など） | 端末ドライバが SIGINT を送り、シグナル変換 goroutine が `evSignal` にする | shutdown（下の未決を参照） |
 | 別の端末から `kill -INT` / `kill -TERM` | `evSignal` | shutdown |
+
+</details>
 
 - 子はそれぞれ別のプロセスグループにいるので、どの場合も子には SIGINT が届かない
 - readline の `CaptureExitSignal()` は呼ばない。呼ぶと同じシグナルを受ける channel が 2 つになり、readline 側も自分で `Close()` を呼んでしまう
