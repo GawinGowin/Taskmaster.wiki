@@ -5,6 +5,8 @@
 
 ## 違えるところ
 
+![SIGHUP を受けたときの、本家 supervisord と taskmaster の違い](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/differences/sighup.svg)
+
 | 論点 | supervisord | taskmaster | 理由 |
 |---|---|---|---|
 | SIGHUP | 全プロセス停止 → 設定を読み直し → 全起動 | 差分適用。消えた program は止める、増えた program は起動する、設定が変わった program だけ再起動する。変わっていない program には触らない | 課題文が「再読み込みで変更されていないプロセスを再起動してはいけない」と明示している。本家の SIGHUP をそのまま真似ると要件を満たせない |
