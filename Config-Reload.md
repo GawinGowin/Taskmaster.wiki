@@ -86,6 +86,12 @@ program を `groups` からすぐ外し、全プロセスに `stop(by=reload)` �
 `byID` に `STOPPED` まで残すのは、子の `evExited` と `evStopTimeout` を `byID` で引くから。
 先に外すと、`stoptime` を過ぎても `SIGKILL` を送らず、`STOPPING → STOPPED` の行も書かれない。
 
+`byID` から外す場所は 2 つある。1 つは reload の中で、`stop()` を呼んだ直後に終端状態なら外す。`BACKOFF` は `stop()` で `STOPPED` になるので、`STOPPED` / `EXITED` / `FATAL` と同じくここで外れる。
+もう 1 つは `evExited` の `STOPPING → STOPPED` の遷移で、そのプロセスが消えた側なら外す。
+消えた側かどうかは、`STOPPED` に入った時点の `groups` で決める。`groups` にその program 名が無いか、あってもその `ProgramGroup` の `procs` にそのプロセスが無ければ、消えた側。
+removed で止めている途中の program を次の reload で足し直すと、そのプロセスは新しい `ProgramGroup` に入るので、`STOPPED` に入っても `byID` に残る。
+消した時点でプロセスに印を付ける方式にしないのは、足し直したときに印を外す処理が要るから。`groups` で見れば、足し直しの側で何もしなくて済む。
+
 shutdown の完了判定（`isAllTerminal`）は `groups` ではなく `byID` を回す。
 `groups` を回すと、外した program のプロセスが `STOPPING` のまま shutdown が終わり、子が ppid=1 で残る。
 
@@ -120,6 +126,10 @@ removed で止めている途中の program を次の reload で足し直した�
 残る index のプロセスは状態に触らず、spec だけを差し替える。違うのは `Numprocs` だけなので、子の動き方は変わらない。
 
 `2 → 4` なら、`:0` と `:1` は同じ pid のまま動き続け、`:2` と `:3` が `autostart` に従って起動する。`4 → 2` なら `:2` と `:3` を止め、`:0` と `:1` には触らない。
+
+resized は added / changed と同じく、新しい `numprocs` までの各 index を `byID` から引き（無ければ作り）、新しい `ProgramGroup` に入れる。
+違うのは、古い `numprocs` より小さい index に spec を差し替える規則を当てず、spec の差し替えだけをすること。
+`4 → 2` で止めている途中の `:2` を、続く reload の `2 → 4` で増やし直したときも、`:2` は `byID` から引かれて使い回される。
 
 ### unchanged
 
