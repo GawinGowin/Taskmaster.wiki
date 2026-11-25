@@ -55,6 +55,8 @@ kill -TERM $(pgrep -x taskmasterd)       # 止める（taskmasterd の端末で 
 
 ## program 一覧と期待する動き
 
+![program ごとに期待する状態の変化](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/test-scenarios/expected-states.svg)
+
 | program | `test.sh` の設定 | 確認したいこと | 期待する見え方 |
 |---|---|---|---|
 | `healthy` | `numprocs: 2`、生き続ける | 基本の起動と停止 | 3 秒で `RUNNING`。shutdown で `TERM` を受けて `to=STOPPED exitcode=143` |

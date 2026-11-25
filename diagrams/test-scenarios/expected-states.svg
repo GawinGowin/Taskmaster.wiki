@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="690" viewBox="0 0 880 690" role="img" aria-label="program ごとに期待する状態の変化">
+<style>/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.f{padding:18px;width:880px;display:flex;flex-direction:column;gap:8px}
+.g{display:grid;grid-template-columns:236px 1fr;gap:6px}
+.h{font-size:12px;color:var(--muted);padding:0 10px}
+.pn{border:1px solid var(--border);border-radius:6px;background:var(--surface);padding:6px 10px;display:flex;flex-direction:column;justify-content:center;font-size:12px;line-height:1.5;color:var(--muted)}
+.pn>code{font-weight:700;font-size:13px;color:var(--fg)}
+.pn span code{font-size:11.5px}
+.ch{border:1px solid var(--border);border-radius:6px;padding:6px 10px;display:flex;align-items:flex-end;align-content:center;gap:6px;flex-wrap:wrap;font-size:12px}
+.ar{display:inline-flex;flex-direction:column;align-items:center;font-size:11.5px;line-height:1.3;color:var(--muted);min-width:22px}
+.ar i{display:block;align-self:stretch;height:8px;margin-bottom:6px;border-bottom:1.5px solid var(--muted);position:relative}
+.ar i::after{content:"";position:absolute;right:-1px;bottom:-4.5px;border-left:7px solid var(--muted);border-top:4px solid transparent;border-bottom:4px solid transparent}
+.at{font-size:11.5px !important;color:var(--muted);margin-bottom:2px}
+.lp{color:var(--muted);margin-bottom:2px;white-space:nowrap}
+.n{font-size:12px;color:var(--muted);line-height:1.6}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="689" rx="8"/>
+<foreignObject x="0" y="0" width="880" height="690">
+<div xmlns="http://www.w3.org/1999/xhtml" class="x f">
+<div class="g">
+<div class="h">program と test.sh の設定</div><div class="h">期待する状態の変化</div>
+<div class="pn"><code>healthy</code><span><code>numprocs: 2</code>、生き続ける</span></div><div class="ch"><span class="st-chip st-starting">STARTING</span><span class="ar"><span>3 秒</span><i></i></span><span class="st-chip st-running">RUNNING</span><span class="ar"><span>shutdown で TERM</span><i></i></span><span class="st-chip st-stopping">STOPPING</span><span class="ar"><span></span><i></i></span><span class="st-chip st-stopped">STOPPED</span><code class="at">exitcode=143</code></div><div class="pn"><code>manual</code><span><code>autostart: false</code></span></div><div class="ch"><span class="st-chip st-stopped">STOPPED</span><span class="ar"><span>シェルの start manual</span><i></i></span><span class="st-chip st-starting">STARTING</span><span class="ar"><span></span><i></i></span><span class="st-chip st-running">RUNNING</span></div><div class="pn"><code>workers</code><span><code>numprocs: 4</code>、<code>umask: 077</code></span></div><div class="ch"><span class="st-chip st-starting">STARTING</span><span class="ar"><span></span><i></i></span><span class="st-chip st-running">RUNNING</span><span class="lp">4 本とも</span></div><div class="pn"><code>oneshot</code><span>8 tick で 0 終了、<code>autorestart: never</code></span></div><div class="ch"><span class="st-chip st-running">RUNNING</span><span class="ar"><span>8 tick で 0 終了</span><i></i></span><span class="st-chip st-exited">EXITED</span><code class="at">exitcode=0 expected=true</code><span class="lp">で止まる</span></div><div class="pn"><code>crashloop</code><span>3 tick 目（約 4 秒）に 42 で落ちる、<code>autorestart: unexpected</code></span></div><div class="ch"><span class="st-chip st-starting">STARTING</span><span class="ar"><span>starttime: 3 を超える</span><i></i></span><span class="st-chip st-running">RUNNING</span><span class="ar"><span>42 で落ちる</span><i></i></span><span class="st-chip st-exited">EXITED</span><span class="ar"><span></span><i></i></span><span class="st-chip st-starting">STARTING</span><span class="lp">を繰り返す</span></div><div class="pn"><code>reaper</code><span>6 tick で 0 終了、<code>autorestart: always</code></span></div><div class="ch"><span class="st-chip st-running">RUNNING</span><span class="ar"><span>6 tick で 0 終了</span><i></i></span><span class="st-chip st-exited">EXITED</span><code class="at">exitcode=0 expected=true</code><span class="ar"><span></span><i></i></span><span class="st-chip st-starting">STARTING</span><span class="lp">を繰り返す</span></div><div class="pn"><code>earlyexit</code><span>1 tick で 1 終了、<code>starttime: 5</code>、<code>startretries: 2</code></span></div><div class="ch"><span class="st-chip st-starting">STARTING</span><span class="ar"><span>1 tick で 1 終了</span><i></i></span><span class="st-chip st-backoff">BACKOFF</span><span class="lp">を 3 回通る</span><span class="ar"><span></span><i></i></span><span class="st-chip st-fatal">FATAL</span></div><div class="pn"><code>slowstop</code><span><code>stopsignal: USR1</code>、後始末 8 秒</span></div><div class="ch"><span class="st-chip st-running">RUNNING</span><span class="ar"><span>停止</span><i></i></span><span class="st-chip st-stopping">STOPPING</span><code class="at">stopsignal=10</code><span class="ar"><span>8 秒後</span><i></i></span><span class="st-chip st-stopped">STOPPED</span><code class="at">exitcode=138</code></div><div class="pn"><code>stubborn</code><span>停止シグナルを無視、<code>stoptime: 5</code></span></div><div class="ch"><span class="st-chip st-running">RUNNING</span><span class="ar"><span>停止</span><i></i></span><span class="st-chip st-stopping">STOPPING</span><span class="ar"><span>5 秒後に msg=kill（WARN）</span><i></i></span><span class="st-chip st-stopped">STOPPED</span><code class="at">signal=9</code></div>
+</div>
+<div class="n">矢印の上は遷移のきっかけ、状態の右はイベントログに出る属性。矢印の長さは時間を表さない。<br/>noisy・silent・fullbuf は出力を確かめる program なので、この図には入れていない。</div>
+</div>
+</foreignObject>
+</svg>
