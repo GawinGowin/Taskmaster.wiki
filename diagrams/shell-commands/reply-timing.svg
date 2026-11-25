@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="380" viewBox="0 0 880 380" role="img" aria-label="stop stubborn の応答を返す時点の比較">
+<style>:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+
+.ok{fill:var(--green-bg);stroke:var(--green)}
+.wait{fill:var(--gray-bg);stroke:var(--gray)}
+.bad{fill:var(--red-bg);stroke:var(--red)}
+.badd{fill:var(--red);opacity:.28}
+.stopping{fill:var(--amber-bg);stroke:var(--amber)}
+.stopped{fill:var(--gray-bg);stroke:var(--gray)}
+.axis{stroke:var(--muted)}
+.grid{stroke:var(--border);stroke-dasharray:3 3}
+.kill{stroke:var(--red);stroke-dasharray:4 3}
+.dot{fill:var(--blue)}
+.dotr{fill:var(--red)}
+.reply{font-size:12px;fill:var(--blue)}
+.small{font-size:12px}
+.red{fill:var(--red)}
+.bolt{fill:none;stroke:var(--red);stroke-width:2}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="379" rx="8"/>
+<text x="20" y="30" class="muted small">stubborn は SIGTERM を無視する program。停止の猶予（taskmaster の stoptime、本家の stopwaitsecs）は 5 秒</text>
+
+<!-- 時刻 t の x 座標は 210 + 105t -->
+<line class="grid" x1="210" y1="44" x2="210" y2="340"/>
+<line class="kill" x1="735" y1="44" x2="735" y2="340"/>
+<text x="741" y="56" class="small red">SIGKILL</text>
+
+<!-- taskmaster -->
+<text x="20" y="80" class="b">taskmaster</text>
+<text x="20" y="97" class="muted small">遷移を 1 つ進めたら返す</text>
+<rect class="ok" x="210" y="66" width="630" height="26" rx="4"/>
+<text x="220" y="84" class="small">プロンプトに戻っている（Readline() の中）。Ctrl-C はプロンプトに戻るだけ</text>
+<rect class="stopping" x="210" y="98" width="525" height="18" rx="3"/>
+<text x="218" y="111" class="small">stubborn:0  STOPPING</text>
+<rect class="stopped" x="735" y="98" width="105" height="18" rx="3"/>
+<text x="743" y="111" class="small">STOPPED</text>
+<circle class="dot" cx="210" cy="79" r="5"/>
+<text x="216" y="134" class="reply mono">stubborn:0: stopping (SIGTERM, SIGKILL in 5.0s)</text>
+
+<!-- 本家 -->
+<text x="20" y="178" class="b">本家 supervisorctl</text>
+<text x="20" y="195" class="muted small">STOPPED になるまで待つ</text>
+<rect class="wait" x="210" y="164" width="525" height="26" rx="4"/>
+<text x="220" y="182" class="small">応答を待つ。Ctrl-C は supervisorctl だけが終わる</text>
+<rect class="ok" x="735" y="164" width="105" height="26" rx="4"/>
+<text x="745" y="182" class="small">プロンプト</text>
+<circle class="dot" cx="735" cy="177" r="5"/>
+<text x="729" y="210" class="reply mono" text-anchor="end">stubborn: stopped</text>
+
+<!-- 待つ場合 -->
+<text x="20" y="256" class="b">taskmaster が待つとしたら</text>
+<text x="20" y="273" class="muted small">採らない案</text>
+<rect class="bad" x="210" y="242" width="210" height="26" rx="4"/>
+<text x="220" y="260" class="small">応答を待つ（Readline() の外）</text>
+<rect class="badd" x="420" y="242" width="420" height="26" rx="4"/>
+<text x="430" y="260" class="small b">shutdown。全 program が止まる</text>
+<path d="M420 230 l-7 12 h8 l-7 12" class="bolt"/>
+<text x="426" y="236" class="small red b">Ctrl-C</text>
+<text x="210" y="292" class="small">待つのをやめるつもりの Ctrl-C を、端末ドライバが SIGINT に変える。taskmasterd は 1 プロセスで</text>
+<text x="210" y="310" class="small">シェルとデーモンを兼ねるので、SIGINT は taskmasterd 全体の shutdown になる</text>
+
+<!-- 軸 -->
+<line class="axis" x1="210" y1="340" x2="840" y2="340"/>
+<g class="muted small">
+<line class="axis" x1="210" y1="340" x2="210" y2="345"/><text x="210" y="360" text-anchor="middle" class="muted small">0s</text>
+<line class="axis" x1="315" y1="340" x2="315" y2="345"/><text x="315" y="360" text-anchor="middle" class="muted small">1s</text>
+<line class="axis" x1="420" y1="340" x2="420" y2="345"/><text x="420" y="360" text-anchor="middle" class="muted small">2s</text>
+<line class="axis" x1="525" y1="340" x2="525" y2="345"/><text x="525" y="360" text-anchor="middle" class="muted small">3s</text>
+<line class="axis" x1="630" y1="340" x2="630" y2="345"/><text x="630" y="360" text-anchor="middle" class="muted small">4s</text>
+<line class="axis" x1="735" y1="340" x2="735" y2="345"/><text x="735" y="360" text-anchor="middle" class="muted small">5s</text>
+<line class="axis" x1="840" y1="340" x2="840" y2="345"/><text x="840" y="360" text-anchor="middle" class="muted small">6s</text>
+</g>
+<text x="20" y="360" class="muted small">stop stubborn からの経過</text>
+</svg>

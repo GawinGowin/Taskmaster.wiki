@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="340" viewBox="0 0 880 340" role="img" aria-label="7 つのコマンドと、ループに送るかどうか">
+<style>:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+
+.f{display:flex;gap:10px;padding:18px;width:880px;height:340px}
+.lane{border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:12px}
+.shell{width:180px;flex:none}
+.loop{flex:1;display:flex;flex-direction:column}
+.lh{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px}
+.pipe{width:70px;flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;font:11.5px var(--mono);color:var(--muted)}
+.arr{font:20px/1 var(--sans);color:var(--blue)}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.card{background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--blue);border-radius:6px;padding:7px 10px}
+.help{border-left-color:var(--purple)}
+.cmd{font-weight:700;font-size:13.5px}
+.args{color:var(--muted)}
+.desc{font-size:13px;margin-top:3px}
+.note{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.45}
+.foot{font-size:12px;color:var(--muted);margin-top:auto;padding-top:8px}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="339" rx="8"/>
+<foreignObject x="0" y="0" width="880" height="340">
+<div xmlns="http://www.w3.org/1999/xhtml" class="x f">
+  <div class="lane shell">
+    <div class="lh">シェルだけで答える</div>
+    <div class="card help">
+      <div><code class="cmd">help</code> <code class="args">[&lt;command&gt;]</code></div>
+      <div class="desc">使い方を表示する</div>
+    </div>
+    <div class="note">文面はディスパッチ表から作れて、Controller の状態を読まない。shutdown 中でも表示できる</div>
+  </div>
+  <div class="pipe">
+    <span>evRequest</span><span class="arr">→</span>
+    <span class="arr">←</span><span>reply</span>
+  </div>
+  <div class="lane loop">
+    <div class="lh">Run() のループに送る</div>
+    <div class="cards">
+      <div class="card"><div><code class="cmd">status</code> <code class="args">[&lt;target&gt;...]</code></div><div class="desc">対象のスナップショットを表示する。対象が 0 個なら全プロセス</div></div>
+      <div class="card"><div><code class="cmd">start</code> <code class="args">&lt;target&gt;...</code></div><div class="desc">起動する</div></div>
+      <div class="card"><div><code class="cmd">stop</code> <code class="args">&lt;target&gt;...</code></div><div class="desc">停止する</div></div>
+      <div class="card"><div><code class="cmd">restart</code> <code class="args">&lt;target&gt;...</code></div><div class="desc">停止してから起動する</div></div>
+      <div class="card"><div><code class="cmd">reload</code></div><div class="desc">設定ファイルを読み直し、差分を適用する</div></div>
+      <div class="card"><div><code class="cmd">quit</code></div><div class="desc">shutdown を始め、シェルを終える。Ctrl-D も同じ要求を送る</div></div>
+    </div>
+    <div class="foot"><code>&lt;target&gt;...</code> は対象を 1 個以上、<code>[&lt;target&gt;...]</code> は 0 個以上。reload と quit は引数を取らない</div>
+  </div>
+</div>
+</foreignObject>
+</svg>

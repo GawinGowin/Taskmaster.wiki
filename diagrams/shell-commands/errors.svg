@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="390" viewBox="0 0 880 390" role="img" aria-label="構文解析のエラーと意味解析のエラーの扱いの違い">
+<style>:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+
+.f{padding:18px;width:880px;height:390px;display:flex;flex-direction:column;gap:14px}
+.two{display:flex;gap:14px}
+.sec{border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:12px 14px;flex:1}
+.lh{font-size:13px;font-weight:700;margin-bottom:2px}
+.lh span{font-weight:400;color:var(--muted);font-size:12px;margin-left:6px}
+.rule{font-size:12.5px;color:var(--muted);margin-bottom:10px}
+.toks{display:flex;gap:4px;margin-bottom:8px;align-items:center}
+.toks::before{content:"taskmaster>";font:12.5px var(--mono);color:var(--muted);margin-right:4px}
+.toks code{border:1px solid var(--border);background:var(--bg);border-radius:4px;padding:1px 6px}
+.toks code.ng{color:var(--red);border-color:var(--red);background:var(--red-bg)}
+.term{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font:12px/1.6 var(--mono)}
+.term div{white-space:pre}
+.ng2{color:var(--red)}
+.mute{color:var(--muted)}
+.note{font-size:12.5px;margin-top:8px}
+.anat{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;align-items:center}
+.inp{font:13.5px var(--mono)}
+.bad{color:var(--red);background:var(--red-bg);outline:1px solid var(--red);border-radius:3px;padding:0 2px}
+.gap{display:inline-block;width:1.3em;height:1.15em;vertical-align:-3px;border:1.5px dashed var(--red);border-radius:3px;background:var(--red-bg)}
+.msg{font:12.5px var(--mono)}
+.msg span{font-family:var(--sans);color:var(--muted);font-size:12px;margin-left:8px}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="389" rx="8"/>
+<foreignObject x="0" y="0" width="880" height="390">
+<div xmlns="http://www.w3.org/1999/xhtml" class="x f">
+  <div class="two">
+    <div class="sec">
+      <div class="lh">構文解析のエラー<span>シェルが見つける</span></div>
+      <div class="rule">1 つでもあれば、その行を丸ごとループに送らない</div>
+      <div class="toks"><code>stop</code><code>healthy</code><code class="ng">workers:x</code></div>
+      <div class="term"><div class="ng2">"workers:x": index must be a non-negative integer</div></div>
+      <div class="note">healthy も止めない。healthy だけが止まると、打った人がどこまで実行されたかを確かめることになる</div>
+    </div>
+    <div class="sec">
+      <div class="lh">意味解析のエラー<span>ループが見つける</span></div>
+      <div class="rule">対象ごとに返し、ほかの対象はそのまま処理する</div>
+      <div class="toks"><code>stop</code><code>healthy</code><code class="ng">workers:9</code><code class="ng">nosuch</code></div>
+      <div class="term">
+        <div>healthy:0: stopping (SIGTERM, SIGKILL in 10.0s)</div>
+        <div>healthy:1: stopping (SIGTERM, SIGKILL in 10.0s)</div>
+        <div class="ng2">workers:9: ERROR (no such process, numprocs is 4)</div>
+        <div class="ng2">nosuch: ERROR (no such program)</div>
+      </div>
+    </div>
+  </div>
+  <div class="sec">
+    <div class="lh">対象の構文エラー<span>欠けている部分・誤っている部分ごとに文面を分け、対象は %q で引用符に入れる</span></div>
+    <div class="anat" style="margin-top:8px">
+      <div class="inp"><span class="gap"></span>:0</div><div class="msg">":0": missing program name<span>: の前が空</span></div>
+      <div class="inp">workers:<span class="gap"></span></div><div class="msg">"workers:": missing index after ':'<span>: の後ろが空</span></div>
+      <div class="inp">workers:<span class="bad">x</span></div><div class="msg">"workers:x": index must be a non-negative integer<span>workers:-1 と workers:+1 も同じ</span></div>
+      <div class="inp"><span class="bad">all</span>:0</div><div class="msg">"all:0": all does not take an index<span>all に index は付かない</span></div>
+    </div>
+  </div>
+</div>
+</foreignObject>
+</svg>

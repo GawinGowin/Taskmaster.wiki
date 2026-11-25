@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="545" viewBox="0 0 880 545" role="img" aria-label="今の状態ごとの start / stop / restart の動作と応答の行">
+<style>:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+
+.f{padding:18px;width:880px;height:545px;display:flex;flex-direction:column;gap:10px}
+.m{display:grid;grid-template-columns:150px repeat(3,1fr);gap:6px}
+.ch{font:700 13.5px var(--mono);padding:2px 10px;color:var(--muted)}
+.rh{display:flex;flex-direction:column;justify-content:center;padding:6px 10px;border-radius:6px;background:var(--surface);border:1px solid var(--border)}
+.rh code{font-weight:700;font-size:12.5px;line-height:1.6}
+.c{border-radius:6px;padding:7px 10px;border:1px solid;border-left-width:4px;font-size:13px;line-height:1.45;display:flex;flex-direction:column;gap:3px}
+.c code{font-size:11.5px;color:var(--muted)}
+.go{background:var(--green-bg);border-color:var(--green)}
+.sig{background:var(--amber-bg);border-color:var(--amber)}
+.rsv{background:var(--blue-bg);border-color:var(--blue)}
+.off{background:var(--purple-bg);border-color:var(--purple)}
+.no{background:var(--bg);border-color:var(--border);border-left-color:var(--gray);color:var(--muted)}
+.split{display:flex;flex-direction:column;gap:4px;padding:0;border:none}
+.split .c{flex:1}
+.plus{font-size:11px;font-weight:700;color:var(--blue);border:1px solid var(--blue);border-radius:9px;padding:0 6px;align-self:flex-start}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);align-items:center;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid;border-left-width:3px;margin-right:5px;vertical-align:-2px}
+.notes{font-size:12px;color:var(--muted);line-height:1.6}
+.notes code{font-size:11.5px}
+</style>
+<rect class="frame" x="0.5" y="0.5" width="879" height="544" rx="8"/>
+<foreignObject x="0" y="0" width="880" height="545">
+<div xmlns="http://www.w3.org/1999/xhtml" class="x f">
+  <div class="m">
+    <div class="ch" style="font-family:var(--sans);font-size:12px">今の状態</div>
+    <div class="ch">start</div><div class="ch">stop</div><div class="ch">restart</div>
+
+    <div class="rh"><code>STOPPED</code><code>EXITED</code><code>FATAL</code></div>
+    <div class="c go">retries を 0 に戻して起動する<code>starting (pid …, gen …)</code></div>
+    <div class="c no">何もしない<code>ERROR (already &lt;STATE&gt;)</code></div>
+    <div class="c go">start と同じ<code>starting (pid …, gen …)</code></div>
+
+    <div class="rh"><code>STARTING</code><code>RUNNING</code></div>
+    <div class="c no">何もしない<code>ERROR (already &lt;STATE&gt;)</code></div>
+    <div class="c sig">停止シグナルを送る<code>stopping (SIGTERM, SIGKILL in …)</code></div>
+    <div class="c sig"><span>停止シグナルを送り、予約を立てる <span class="plus">予約</span></span><code>restarting (SIGTERM, SIGKILL in …)</code></div>
+
+    <div class="rh"><code>BACKOFF</code></div>
+    <div class="c no">何もしない<code>ERROR (already BACKOFF)</code></div>
+    <div class="c off">再試行を取り消して STOPPED にする<code>stopped</code></div>
+    <div class="c go">STOPPED にして、retries を 0 に戻して起動する<code>starting (pid …, gen …)</code></div>
+
+    <div class="rh"><code>STOPPING</code></div>
+    <div class="c rsv">予約を立てる<code>will start after stop</code></div>
+    <div class="split">
+      <div class="c rsv">予約があれば外す<code>restart cancelled</code></div>
+      <div class="c no">無ければ何もしない<code>ERROR (already STOPPING)</code></div>
+    </div>
+    <div class="c rsv">予約を立てる<code>will start after stop</code></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--green-bg);border-color:var(--green)"></i>起動する</span>
+    <span><i style="background:var(--amber-bg);border-color:var(--amber)"></i>停止シグナルを送る</span>
+    <span><i style="background:var(--blue-bg);border-color:var(--blue)"></i>予約（startAfterStop）を立てる・外す</span>
+    <span><i style="background:var(--purple-bg);border-color:var(--purple)"></i>STOPPED にする</span>
+    <span><i style="background:var(--bg);border-color:var(--border);border-left-color:var(--gray)"></i>何もしない</span>
+  </div>
+  <div class="notes">
+    セルの下の行は応答の行で、先頭の <code>&lt;ID&gt;: </code> を省いた。<code>stopping</code> / <code>restarting</code> のシグナルは program の stopsignal、秒数は stoptime。<br/>
+    「何もしない」の行は個体指定のときだけ出る。まとめ指定では行を出さない。<br/>
+    起動がその場で失敗したときは <code>starting</code> の代わりに <code>spawn failed (&lt;理由&gt;), now &lt;STATE&gt;</code> を出す。<br/>
+    予約は STOPPED に入った時点で外し、retries を 0 に戻して起動する。shutdown が始まったら全プロセスの予約を外す。
+  </div>
+</div>
+</foreignObject>
+</svg>
