@@ -143,6 +143,36 @@ view は全部の `pump` から行を受け取るが、宛先は持たない。�
 
 登録する前の出力は出さない。過去の出力はファイル層にある。
 
+### ファイルを読み出さない理由
+
+`logs` は、出力ファイルを読んで追うこともできる。本家 supervisord と kubernetes はそうしている。docker の既定の log driver も、コンテナごとのファイルに書く。taskmaster がそうしないのは、ユーザーが指定する出力ファイルを子が書いたバイト列のまま残すことと、`numprocs` 個のプロセスが 1 つのファイルに書くことの 2 つによる。
+
+本家 supervisord の `supervisorctl tail -f` は、program の `stdout_logfile` を読む（[http.py#L737-L756](https://github.com/Supervisor/supervisor/blob/4.3.0/supervisor/http.py#L737-L756)）。
+0.1 秒ごとにファイルの大きさを見て増えた分を返し、inode が変わったらローテーションされたとみなして開き直す（[http.py#L637-L689](https://github.com/Supervisor/supervisor/blob/4.3.0/supervisor/http.py#L637-L689)）。
+ファイルの中身は子が書いたバイト列そのままなので、1 回の `tail -f` で追えるのは 1 プロセスの 1 ストリームだけで、行に出どころは付かない。
+
+kubernetes では、kubelet がコンテナランタイムに書き出し先を CRI で伝え、ランタイムがそこに書く。既定の置き場所は `/var/log/pods` の下（[Logging Architecture](https://kubernetes.io/docs/concepts/cluster-administration/logging/)）。
+ファイルのパスは `<namespace>_<pod 名>_<pod の UID>/<コンテナ名>/<再起動回数>.log` で、コンテナの 1 回の起動ごとに 1 ファイルになる（[kuberuntime/helpers.go](https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/kuberuntime/helpers.go) の `BuildPodLogsDirectory` と `buildContainerLogsPath`）。
+`kubectl logs` を受けたノードの kubelet は、このファイルを直接読んで返す。読めるのは最新のファイルだけで、ローテーションは既定で 10 MiB × 5 ファイル（同じページ）。
+
+docker の既定の log driver（json-file）も、1 ファイルに 1 コンテナの出力だけを書き、1 行ごとに `stream`（stdout か stderr）と `time` を付けた JSON にする（[JSON File logging driver](https://docs.docker.com/engine/logging/drivers/json-file/)）。
+
+kubernetes と docker のファイルは、書き手が 1 つのコンテナだけで、出どころはパスで分かる。ファイルを持つのはランタイムなので、形式も自由に決められる。taskmaster の出力ファイルはどちらにも当たらない。
+
+- ユーザーが `stdout:` で指定したファイルには、プレフィックスも時刻も足さない（[ファイル層](#ファイル層--機械が読む)）。形式を持ったファイルが欲しければ、別にもう 1 本書くことになる
+- `numprocs` 個のプロセスが 1 つの `sink` に書くので、ユーザーのファイルからは `web:0` と `web:1` の行を見分けられない
+
+そのため、ファイルを読む形には 2 通りしか無く、どちらも採らない。
+
+| 案 | 採らない理由 |
+|---|---|
+| ユーザーの出力ファイルを読む（本家と同じ） | `name:index/pid` のプレフィックスが作れない。`logs web` で `numprocs` 個のプロセスを追っても、どの行がどのプロセスのものか分からない |
+| Process ごとに、形式を持った 2 本目のファイルを書いて読む（kubernetes と同じ） | ディスクへの書き込みが 2 倍になる。ローテーション、置き場所の設定、program が消えたときの後片付けが要る。`logs web` で 4 プロセスを追うには、4 本のファイルを時刻の順に並べ直す必要がある |
+
+ファイルを挟む形で得られるのは、読み手が遅くても、ファイルに残っている間は行を捨てずに遅れて追いつけること、過去の行を出せること、読み手を別のプロセスにできることの 3 つ。
+kubernetes がファイルを挟むのは、`kubectl` が別のマシンにいて、読むのが kubelet という別のプロセスだから。taskmaster ではシェルと監視が同じプロセスにあり、過去の行は出さないと決めているので、効くのは行を捨てないことだけになる。
+`logs` の追従中は Ctrl+S が XOFF にならないので（[バックプレッシャー](#バックプレッシャー)）、行を捨てる場面はもともと少ない。そのために 2 本目のファイルとローテーションを持つより、メモリの上で view から直接渡すほうが部品が少ない。
+
 ### ファイル層 — 機械が読む
 
 プレフィックスは入れず、プログラムが書いたバイト列をそのまま残す。
@@ -184,7 +214,9 @@ fd を閉じたまま渡してはいけない。閉じた fd への `write(2)` �
 制御シェルの `logs` で追従している間は、readline が端末を raw mode にして `IXON` を落としている（[term.go#L50](https://github.com/chzyer/readline/blob/v1.5.1/term.go#L50)）。そのため Ctrl+S は XOFF にならず、1 バイトとして readline に届く。
 `logs` の宛先が詰まるのは、端末が描画より速く出力を受けたとき（`noisy` など）になる。どの程度の流量で詰まるかは未計測。
 
-そこで、**ビュー層が詰まったら子を止めずにビューへの出力を捨てる**（`[... N lines dropped]` を出す）。正とするのはファイル層（イベントをファイルに記録するのは課題の必須要件）で、ビューは人間が見るための補助。遅い端末のせいで監視対象が止まるのは、supervisor の役割に反する。`docker logs` / `kubectl logs` も同じ挙動をとる。
+そこで、**ビュー層が詰まったら子を止めずにビューへの出力を捨てる**（`[... N lines dropped]` を出す）。正とするのはファイル層（イベントをファイルに記録するのは課題の必須要件）で、ビューは人間が見るための補助。遅い端末のせいで監視対象が止まるのは、supervisor の役割に反する。
+docker の log driver の `mode=non-blocking` も同じ考え方で、コンテナごとのバッファ（既定 1 MB）があふれたら新しい行を捨てる。docker の既定は `blocking` で、ドキュメントは「アプリケーションの書き込みを止めるより、捨てるほうが望ましいことが多い」と書く（[Configure logging drivers](https://docs.docker.com/engine/logging/configure/)）。
+`kubectl logs` はこの比較に当たらない。ランタイムがファイルに書き、kubelet がそれを読むので、読み手の遅れはファイルが吸収し、書き手は止まらない（[ファイルを読み出さない理由](#ファイルを読み出さない理由)）。遅れた読み手がローテーションで消えた行を読めるかは確かめていない。
 
 詰まったことは、登録の channel に送れないことで知る。channel の容量は 1024 行で、1 行は最大 16 KiB なので、1 つの登録がためる量は最悪で 16 MiB、100 バイトの行なら約 100 KB になる。
 
@@ -233,6 +265,7 @@ web:0/4101 | tick=354
 | 一定の間隔で `[... N lines dropped]` を出す | タイマーの goroutine が増え、印の位置もずれる |
 | 登録する前の出力も出す（Process ごとのリングバッファ） | 複数の Process の行を時刻の順に並べ直すには、行ごとに通し番号が要る。過去の出力はファイル層で読める |
 | 登録する前の出力も出す（全体で 1 つのリングバッファ） | 順序は保てるが、出力の多い program の行が、ほかの program の行をバッファから押し出す |
+| `logs` で出力ファイルを読む（本家 supervisord と kubernetes の形） | ユーザーのファイルからは出どころが分からず、Process ごとに 2 本目のファイルを持つとローテーションと後片付けが要る（[ファイルを読み出さない理由](#ファイルを読み出さない理由)） |
 | プレフィックスの幅を、登録したときの対象で固定する | reload で長い名前の program が増えると、その行だけ列がずれる。広げるだけの規則なら、reload を気にしなくてよい |
 | 破棄する program にもビューのためにパイプを作る | 捨てるためだけに goroutine と read のコストを払わない、という破棄の理由が崩れる |
 
