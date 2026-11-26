@@ -25,6 +25,7 @@
 | `status` の表 | 見出し行が無い。`BACKOFF` / `FATAL` は `Exited too quickly` | 1 行目に見出し行（`NAME STATE PID UPTIME INFO`）を出す。`BACKOFF` / `FATAL` の `INFO` は終わり方（`exit status 1`、`terminated by signal 9`）か `exec` のエラー文 | 起動失敗の理由が、ログを開かずに分かる（[`status`](Shell-Commands#status)） |
 | `STOPPING` 中の `start` | 受け付けない | 予約し、`STOPPED` に入ったら起動する | `stop` の直後に `start` を打っても、`stoptime` が過ぎるまで打ち直さずに済む |
 | 出力の破棄 | 未指定は `AUTO`（ログファイルを自動生成）、`NONE` で破棄 | 未指定も空もどちらも `/dev/null` に捨てる | ローテーションをしないので、自動で作ったファイルが際限なく大きくなる `AUTO` は採れない |
+| 子の出力を端末で追う | `tail -f <name> [stdout\|stderr]`。supervisord が出力ファイルを 0.1 秒ごとに読み、増えた分を返す。1 プロセスの 1 ストリームだけで、行に出どころは付かない。Ctrl-C で止める | `logs [<target>...]`。ファイルを読まず、`pump` から view に渡った行をメモリの上で受け取る。複数のプロセスをまとめて追え、行に `name:index/pid` が付く。`q` で戻る | 出力ファイルは `numprocs` 個のプロセスが共有するので、読み出しても出どころが分からない（[ファイルを読み出さない理由](Output-Multiplexing#ファイルを読み出さない理由)）。Ctrl-C で止める形にしないのは、`Readline()` の外の Ctrl-C が taskmasterd 全体を shutdown させるから（[`logs`](Shell-Commands#logs)） |
 
 ## 同じにしているところ
 
