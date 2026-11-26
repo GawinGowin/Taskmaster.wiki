@@ -189,6 +189,7 @@ readline は `Readline()` の間だけ端末を raw mode にして `ISIG` を落
 
 </details>
 
+- `logs` で追従している間も `Readline()` の中なので、表の 1 行目に当たる。ただし Ctrl-C は `FuncFilterInputRune` が Enter に置き換えるので、`ErrInterrupt` ではなく空の行が返り、追従をやめてプロンプトに戻る（[`logs`](Shell-Commands#logs)）
 - 子はそれぞれ別のプロセスグループにいるので、どの場合も子には SIGINT が届かない
 - readline の `CaptureExitSignal()` は呼ばない。呼ぶと同じシグナルを受ける channel が 2 つになり、readline 側も自分で `Close()` を呼んでしまう
 - readline が自分で `signal.Notify` するのは SIGWINCH（端末幅）だけ。INT / TERM / HUP はシグナル変換 goroutine だけが受ける
@@ -205,8 +206,8 @@ taskmasterd は 1 プロセスで両方を兼ねるので、そのまま借り�
 
 ## 出力
 
-- 端末の stdout に書くのはシェルの応答だけ。イベントログは `-l` のファイルにだけ書く（[イベントログ](Event-Log)）
-- ループ側から非同期に端末へ出すもの（`tail -f` 相当のビュー）は `rl.Stdout()` を通す。
+- 端末の stdout に書くのは、シェルの応答と、`logs` で追従している間のビュー層の行だけ。イベントログは `-l` のファイルにだけ書く（[イベントログ](Event-Log)）
+- ビュー層の行は、シェルが `logs` で view に登録した `rl.Stdout()` に、登録ごとの goroutine が書く（[出力の多重化](Output-Multiplexing#登録)）。
   `rl.Stdout()` 経由なら、プロンプトの表示中に書いても readline が行を描き直す。
   `os.Stdout` に直接書くと、プロンプトの行が崩れて、それ以降プロンプトが出てこない（実測済み）
 

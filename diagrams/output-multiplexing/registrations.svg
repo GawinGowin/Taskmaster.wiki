@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="366" viewBox="0 0 880 366" role="img" aria-label="view は対象に合う登録の channel に行を送るだけで、登録ごとの goroutine が宛先に書く。1 つの宛先が止まっても、ほかの宛先と pump は止まらない">
+<style>
+/* BEGIN COMMON */
+:root{
+--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
+--blue:#0969da;--blue-bg:#ddf4ff;--green:#1a7f37;--green-bg:#dafbe1;--amber:#9a6700;--amber-bg:#fff8c5;
+--red:#cf222e;--red-bg:#ffebe9;--purple:#8250df;--purple-bg:#fbefff;--gray:#6e7781;--gray-bg:#eaeef2;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans","Hiragino Sans","Noto Sans CJK JP","Yu Gothic UI",Meiryo,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+@media (prefers-color-scheme:dark){:root{
+--bg:#0d1117;--surface:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#9198a1;
+--blue:#4493f8;--blue-bg:#121d2f;--green:#3fb950;--green-bg:#12261e;--amber:#d29922;--amber-bg:#272115;
+--red:#f85149;--red-bg:#301b1f;--purple:#ab7df8;--purple-bg:#252139;--gray:#9198a1;--gray-bg:#21262d}}
+.frame{fill:var(--bg);stroke:var(--border)}
+text{font-family:var(--sans);fill:var(--fg);font-size:13px}
+text.mono,tspan.mono{font-family:var(--mono)}
+.muted{fill:var(--muted)}
+.b{font-weight:600}
+.x{font:14px/1.5 var(--sans);color:var(--fg);box-sizing:border-box}
+.x *{box-sizing:border-box}
+.x code{font-family:var(--mono);font-size:12.5px}
+.st-running{--st:var(--green);--st-bg:var(--green-bg)}
+.st-starting{--st:var(--blue);--st-bg:var(--blue-bg)}
+.st-stopping{--st:var(--amber);--st-bg:var(--amber-bg)}
+.st-backoff{--st:var(--purple);--st-bg:var(--purple-bg)}
+.st-fatal{--st:var(--red);--st-bg:var(--red-bg)}
+.st-stopped,.st-exited{--st:var(--muted);--st-bg:var(--gray-bg)}
+.st-text{fill:var(--st);color:var(--st)}
+.st-box{fill:var(--st-bg);stroke:var(--st)}
+.st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
+/* END COMMON */
+
+.small{font-size:12px}
+.box{fill:var(--surface);stroke:var(--border);stroke-width:1.5}
+.reg{fill:none;stroke:var(--muted);stroke-dasharray:5 4}
+.a{fill:none;stroke:var(--fg);stroke-width:1.3}
+.v{fill:none;stroke:var(--blue);stroke-width:1.3;stroke-dasharray:5 3}
+.r{fill:none;stroke:var(--red);stroke-width:1.3;stroke-dasharray:5 3}
+.h{fill:var(--fg)}.hb{fill:var(--blue)}.hr{fill:var(--red)}
+.ok{fill:var(--green-bg);stroke:var(--green);stroke-width:1.5}
+.ng{fill:var(--red-bg);stroke:var(--red);stroke-width:1.5}
+.wait{fill:var(--amber-bg);stroke:var(--amber);stroke-width:1.5}
+.slot{fill:var(--bg);stroke:var(--border)}
+.slot-ok{fill:var(--green);stroke:none}
+.slot-ng{fill:var(--red);stroke:none}
+.tg{fill:var(--green)}.tr{fill:var(--red)}.ta{fill:var(--amber)}
+.sep{stroke:var(--border)}
+.c{text-anchor:middle}
+</style>
+<defs>
+<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="h" d="M0 0L10 5L0 10z"/></marker>
+<marker id="hb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hb" d="M0 0L10 5L0 10z"/></marker>
+<marker id="hr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="hr" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<rect class="frame" x="0.5" y="0.5" width="879" height="365" rx="8"/>
+
+<!-- pumps -->
+<text x="60" y="34" class="small muted c">numprocs × 2</text>
+<rect class="box" x="20" y="48" width="80" height="28" rx="6"/><text x="60" y="66" class="mono small c">pump</text>
+<rect class="box" x="20" y="92" width="80" height="28" rx="6"/><text x="60" y="110" class="mono small c">pump</text>
+<rect class="box" x="20" y="136" width="80" height="28" rx="6"/><text x="60" y="154" class="mono small c">pump</text>
+<rect class="box" x="20" y="180" width="80" height="28" rx="6"/><text x="60" y="198" class="mono small c">pump</text>
+<path class="v" marker-end="url(#hb)" d="M100 62 L150 110"/>
+<path class="v" marker-end="url(#hb)" d="M100 106 L150 122"/>
+<path class="v" marker-end="url(#hb)" d="M100 150 L150 134"/>
+<path class="v" marker-end="url(#hb)" d="M100 194 L150 146"/>
+<text x="125" y="232" class="small muted c">Write(src, line)</text>
+
+<!-- view -->
+<rect class="box" x="150" y="62" width="180" height="132" rx="6"/>
+<text x="164" y="86" class="small"><tspan class="mono b">view</tspan>　全体で 1 つ</text>
+<text x="164" y="110" class="small">mutex の中で、対象に合う</text>
+<text x="164" y="128" class="small">登録の channel に送るだけ</text>
+<text x="164" y="152" class="small">送れなければ、その行を</text>
+<text x="164" y="170" class="small">捨てて dropped を 1 増やす</text>
+
+<!-- registration 1 -->
+<rect class="reg" x="356" y="26" width="504" height="96" rx="8"/>
+<text x="370" y="46" class="small"><tspan class="b">登録 1</tspan>　<tspan class="mono">logs web</tspan>（web の行だけが合う）</text>
+<rect class="box" x="370" y="62" width="150" height="46" rx="6"/>
+<rect class="slot" x="382" y="72" width="126" height="12"/>
+<rect class="slot-ok" x="382" y="72" width="24" height="12"/>
+<text x="445" y="100" class="small c">chan（1024 行）</text>
+<path class="a" marker-end="url(#h)" d="M520 85 H556"/>
+<rect class="ok" x="556" y="62" width="136" height="46" rx="6"/>
+<text x="624" y="81" class="small c tg b">書く goroutine</text>
+<text x="624" y="99" class="small c">整形して Write</text>
+<path class="a" marker-end="url(#h)" d="M692 85 H728"/>
+<rect class="box" x="728" y="62" width="118" height="46" rx="6"/>
+<text x="787" y="81" class="mono small c">rl.Stdout()</text>
+<text x="787" y="99" class="small muted c">端末</text>
+
+<!-- registration 2 -->
+<rect class="reg" x="356" y="138" width="504" height="96" rx="8"/>
+<text x="370" y="158" class="small"><tspan class="b">登録 2</tspan>　読むのをやめた宛先</text>
+<rect class="ng" x="370" y="174" width="150" height="46" rx="6"/>
+<rect class="slot" x="382" y="184" width="126" height="12"/>
+<rect class="slot-ng" x="382" y="184" width="126" height="12"/>
+<text x="445" y="212" class="small c tr b">満杯</text>
+<path class="a" marker-end="url(#h)" d="M520 197 H556"/>
+<rect class="wait" x="556" y="174" width="136" height="46" rx="6"/>
+<text x="624" y="193" class="small c ta b">書く goroutine</text>
+<text x="624" y="211" class="small c">Write から戻らない</text>
+<path class="a" marker-end="url(#h)" d="M692 197 H728"/>
+<rect class="box" x="728" y="174" width="118" height="46" rx="6"/>
+<text x="787" y="193" class="small c">止まった宛先</text>
+<text x="787" y="211" class="small muted c">0 B/s</text>
+
+<!-- view -> channels -->
+<path class="v" marker-end="url(#hb)" d="M330 100 L370 85"/>
+<path class="r" marker-end="url(#hr)" d="M330 160 L370 197"/>
+<text x="338" y="216" class="small tr c">捨てる</text>
+
+<line class="sep" x1="20" y1="252" x2="860" y2="252"/>
+<text x="20" y="278" class="small">登録は 1 つずつ、channel、書く goroutine、捨てた行の数（dropped）を持つ。登録 2 が止まっても、登録 1 と pump は止まらない。</text>
+<text x="20" y="302" class="small">書く goroutine は、書く前に dropped を 0 に戻して読み、0 でなければ <tspan class="mono">[... N lines dropped]</tspan> を 1 行出す。</text>
+<text x="20" y="326" class="small">プレフィックスの幅は登録ごとに違うので、整形は書く goroutine がする。view は宛先を持たない。</text>
+<text x="20" y="352" class="small muted">色は状態を表す。実際の出力に色は付かない。</text>
+</svg>

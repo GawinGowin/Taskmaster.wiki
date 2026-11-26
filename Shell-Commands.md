@@ -7,7 +7,7 @@
 
 ## コマンド一覧
 
-![7 つのコマンドと、ループに送るかどうか](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell-commands/commands.svg)
+![8 つのコマンドと、ループに送るかどうか](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell-commands/commands.svg)
 
 <details>
 <summary>表で見る</summary>
@@ -20,6 +20,7 @@
 | `restart` | 対象を 1 個以上 | 停止してから起動する | 送る |
 | `reload` | なし | 設定ファイルを読み直し、差分を適用する | 送る |
 | `quit` | なし | shutdown を始め、シェルを終える。Ctrl-D も同じ要求を送る | 送る |
+| `logs` | 対象を 0 個以上 | 対象の出力を追い続け、`q` でプロンプトに戻る。対象が 0 個なら全プロセス | 送る（ループは対象を検証するだけ） |
 | `help` | コマンド名を 0 個か 1 個 | 使い方を表示する | 送らない |
 
 </details>
@@ -322,6 +323,64 @@ workers: changed
 
 差分の分け方と、状態ごとに何をするかは[設定の再読み込み](Config-Reload)。
 
+## `logs`
+
+```
+taskmaster> logs web healthy:0
+web:0/4101      | ready
+web:1/4102      | ready
+healthy:0/40210 | tick=1
+web:0/4101      ! retrying db connection
+-- logs: web healthy:0 (q: back) --
+```
+
+- 対象の書き方は `status` と同じ。対象が 0 個なら全プロセス。行の形は[出力の多重化](Output-Multiplexing#ビュー層--人間が読む)のビュー層の書式
+- 打った後の出力だけを出す。それより前の出力は出力ファイルで見る
+- 一番下の行は案内で、プロンプトの代わりに出す。ログの行は案内の上に足され、案内は常に一番下に残る
+- `q`、Ctrl-C、Esc でプロンプトに戻る。ほかのキーは何もしない。Ctrl-D も何もせず、追従中に `quit` にはならない
+- 戻るときに打った `q` は履歴に残さない
+
+対象はループが `status` と同じ規則で検証する。エラーがあれば、エラーの行を出して追従を始めない。
+追従を始めてから出したエラーの行は、ログの行に押し流されて読めなくなるから。
+
+```
+taskmaster> logs web nosuch
+nosuch: ERROR (no such program)
+taskmaster>
+```
+
+対象に出力を破棄する program（`stdout:` か `stderr:` が空）が含まれていたら、追従を始める前に知らせる。何も出ないときに、子が何も書いていないのか、破棄しているのかを見分けられるようにするため。行は program ごとに 1 つ。
+
+```
+taskmaster> logs silent web
+silent: stdout and stderr are discarded
+web:0/4101      | tick=12
+-- logs: silent web (q: back) --
+```
+
+- `stdout:` だけが空なら `stdout is discarded`、`stderr:` だけが空なら `stderr is discarded` を出す
+- 追従している間に reload で `numprocs` が増えると、増えたプロセスの行も出る。対象は ID の一覧ではなく、program 名と index の照合で持つ
+- 追従している間に shutdown が始まると（別の端末からの `kill -TERM` など）、シェルは view への登録を外して終わる
+
+### 追従している間も `Readline()` の中にいる
+
+`logs` は、`Readline()` を抜けて自分で端末を読むことはしない。プロンプトを案内に差し替え、readline の `FuncFilterInputRune` で押されたキーを選り分けて、`Readline()` の中で追従する。
+`q`・Ctrl-C・Esc は Enter（`CharEnter`）に置き換えて `Readline()` を戻らせ、ほかのキーは捨てる。`Readline()` が戻ったら、view への登録を外してプロンプトを元に戻す。
+
+readline の `ioloop()` は、キーの処理より先にこのフィルタを呼ぶ（[operation.go#L113-L121](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L113-L121)）。
+
+`Readline()` の中にいる理由は 3 つある。
+
+1 つ目は Ctrl-C。`Readline()` の間は端末が raw mode で `ISIG` が落ちているので、Ctrl-C は SIGINT にならず、1 バイトとして readline に届く（[Ctrl-C とシグナル](Control-Shell#ctrl-c-とシグナル)）。
+追従をやめるつもりで押した Ctrl-C で、taskmasterd 全体が shutdown することはない。
+
+2 つ目は描き直し。ログの行を `rl.Stdout()` に書くと、readline が案内の行を消してからログの行を書き、案内を描き直す。
+
+3 つ目は stdin。readline は端末を読む goroutine を持ち、`bufio.Reader` で先読みする（[terminal.go#L132](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L132)）。
+`Readline()` の外で自分で stdin を読むと、この goroutine が先に読んだバイトと取り合いになる。
+
+readline は 1 回の `Write` のたびに案内の行を描き直す。そのため、view の書く goroutine はたまった行をまとめて 1 回の `Write` で書く（[出力の多重化](Output-Multiplexing#登録)）。
+
 ## `quit` と Ctrl-D
 
 ```
@@ -344,6 +403,7 @@ stop    <target>...    stop processes
 restart <target>...    stop processes, then start them
 reload                 reread the config file and apply the changes
 quit                   stop all processes and exit (also Ctrl-D)
+logs    [<target>...]  follow output of processes (q to go back)
 help    [<command>]    show this list, or details of <command>
 
 <target> is <name>, <name>:<index> or all
@@ -357,6 +417,15 @@ start <target>...
   <name> and all skip processes that are already started.
   <name>:<index> reports them as an error.
   Returns when the process enters STARTING. Use status to see if it reaches RUNNING.
+```
+
+```
+taskmaster> help logs
+logs [<target>...]
+  Follow stdout and stderr of processes (all processes when no target).
+  Each line starts with <name>:<index>/<pid>, then | for stdout or ! for stderr.
+  Press q, Ctrl-C or Esc to go back to the prompt.
+  Output written before logs is in the output files.
 ```
 
 - 一覧は 1 コマンド 1 行で、使い方と 1 行の説明を並べる。本家の `help` はコマンド名だけを段組みで並べ、使い方を見るには `help <topic>` をもう一度打たせる
@@ -375,6 +444,9 @@ start <target>...
 | 本家の `name:*` を受け付ける | `name` だけで program 全体を指せる。同じものを 2 通りに書けると、補完の候補も 2 倍になる |
 | 状態に色を付ける | 端末でない出力先（`script` での記録、テストの比較）にエスケープシーケンスが混ざる |
 | `status` を JSON でも出す | 出力を読むのは人間だけ。機械が読む記録はイベントログが担う |
+| `logs` を全画面にする（k9s のログの画面のように、alternate screen でスクロールと検索を持つ） | TUI のライブラリが端末と stdin を握り、readline と取り合う。追従の間は readline を閉じて作り直すことになる。遡って読むのは端末のスクロールバックで足りる |
+| `logs` を Ctrl-C だけで止める（本家の `tail -f` と `fg`） | `Readline()` の外で追従すると、Ctrl-C は SIGINT になり、taskmasterd 全体が shutdown する。本家は supervisorctl だけが終わるので困らない |
+| `logs` の対象にエラーがあっても、正しい対象だけで追従する | エラーの行がログの行に押し流され、打った人は一部の対象が抜けていることに気づかない |
 
 ## 未決
 

@@ -108,6 +108,7 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     -name: string
     -index: int
     "-stdout / -stderr: *Sink  // 宛先。Controller のレジストリから引く。nil は破棄"
+    "-view: *View  // 全体で 1 つ。New で受け、SetSpec では変えない"
     -state: State
     "-gen: uint64  // 何回目の起動か"
     "-retries: int  // 起動失敗の連続回数。RUNNING か FATAL で 0 に戻る"
@@ -115,8 +116,8 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     "-stopped: time.Time  // 子が最後に終わった時刻。watcher が wait() から戻った直後の時刻"
     "-spawnErr: string  // 直近の起動失敗の理由。start() が空に戻す"
     "-startAfterStop: string  // 起動の予約。立てた側の by（shell / reload）。空なら予約なし。stop と shutdown が外す"
-    "+New(p, name, index, stdout, stderr)": "(*Process, error)"
-    "+Start()": "(wait func() (*os.ProcessState, error), error) — 宛先があれば os.Pipe() を作り、cmd.Start() の後に書き端を閉じて pump を起動する"
+    "+New(p, name, index, stdout, stderr, view)": "(*Process, error)"
+    "+Start()": "(wait func() (*os.ProcessState, error), error) — 宛先があれば os.Pipe() を作り、cmd.Start() の後に書き端を閉じて pump を起動する。pump には name / index / pid / stderr かどうかを Source で渡す"
     "+Pid()": int
     "+ID()": "string — name:index"
     "+Name()": "string — program 名。reload で消えたかを groups で引くのに使う"
@@ -140,6 +141,7 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     shape: class
 
     "-envSlice(m)": "[]string — os.Environ() に足す"
+    "-formatLine(src, line, width)": "[]byte — name:index/pid と区切り（| か !）を付け、width まで空白で埋める。改行で終わらない塊には ↵ を付ける"
   }
 
   State: "State «enumeration»" {
@@ -156,11 +158,35 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     "+IsTerminal()": "bool — Stopped / Exited / Fatal"
   }
 
-  view: "view — 制御シェルへのプレフィックス付き出力" {
+  View: "View — ビュー層。登録した宛先にだけプレフィックス付きで出す" {
     shape: class
 
-    -mu: sync.Mutex
-    -w: io.Writer
+    "-mu: sync.Mutex  // regs と、各登録の channel への送信を守る"
+    "-regs: map[int]*registration  // 登録の一覧。logs の追従と attach の接続ごとに 1 つ"
+    "-next: int  // 次の登録の番号"
+    "+NewView()": "*View"
+    "+Write(src, line)": "対象に合う登録の channel に行のコピーを送る。送れなければその行を捨てて dropped を増やす。ブロックしない。nil の View には何もしない"
+    "+Register(match, dst)": "cancel func() — 登録して、宛先に書く goroutine を起動する。cancel は登録を外して channel を閉じる"
+  }
+
+  registration: "registration — 1 つの宛先への追従" {
+    shape: class
+
+    "-match: func(Source) bool  // name と index の照合。ID の一覧ではないので、reload で増えた index も合う"
+    "-lines: chan viewLine  // 容量 1024 行"
+    "-dropped: atomic.Int64  // 捨てた行の数"
+    "-dst: io.Writer  // シェルは rl.Stdout()"
+    "-width: int  // それまでに見た最長のプレフィックス。広げるだけで縮めない"
+    "-run()": "lines を読み、たまった行を整形して 1 回の Write で書く。書く前に dropped を Swap(0) し、0 でなければ [... N lines dropped] を 1 行出す。channel が閉じたら終わる"
+  }
+
+  Source: "Source — 行の出どころ" {
+    shape: class
+
+    +Name: string
+    +Index: int
+    "+Pid: int  // 世代ごとに変わる。pump の寿命は 1 世代なので起動時に決まる"
+    "+Stderr: bool  // 区切りを ! にする"
   }
 
   Sink: "Sink — 宛先ファイルの唯一の書き手" {
@@ -180,7 +206,7 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
   pump: "pump «utility, stateless»" {
     shape: class
 
-    "-pump(r, file)": "読み端を 16 KiB の ReadSlice で読み、そのまま Sink に書き込む。EOF で読み端を閉じる。終了は誰も待たない"
+    "-pump(r, file, view, src)": "読み端を 16 KiB の ReadSlice で読み、そのまま Sink に書き込み、View.Write(src, line) を呼ぶ。EOF で読み端を閉じる。終了は誰も待たない"
   }
 }
 
@@ -201,11 +227,12 @@ controller: "internal/controller" {
     "-logger: *slog.Logger  // Run(logger) で受ける。書くのはこのループだけ"
     "-byID: map[string]*Process  // イベントの id から引く。reload で消えたプロセスも STOPPED まで残す"
     "-sinks: map[string]*Sink  // キーは絶対パス。同じパスをここで 1 つにまとめる"
-    "-view: *view  // 全体で 1 つ"
+    "-view: *View  // 全体で 1 つ。New が作る"
     "+New(cfgPath, cfg)": "(*Controller, error) — 途中で失敗したら開いた Sink を閉じる"
     "+Close()": "error — 全 Sink をフラッシュして閉じる。Run() の後に main が 1 回呼ぶ"
     "+Events()": "chan<- event — シェルに送信専用で渡す"
     "+Done()": "<-chan struct{} — シェルに受信専用で渡す"
+    "+View()": "*View — main が NewShell に渡す。シェルは logs で登録する"
     "+Names()": "補完器が Tab のたびに呼ぶ。names を Load() するだけ"
     "-publishNames()": "names を新しい一覧で差し替える"
     "-sinkFor(path)": "(*Sink, error) — レジストリを引き、無ければ O_APPEND で開いて登録。\"\" なら nil（破棄）"
@@ -321,7 +348,7 @@ cmd: "cmd/taskmasterd — 実行ファイル" {
     "-cfgPath: *string  // -c（既定 taskmasterd.yaml）"
     "-logPath: *string  // -l（既定 taskmasterd.log。O_APPEND）"
     "-showVersion: *bool  // -V"
-    "-run()": "error — config.Load → ログを開く → controller.New(*cfgPath, cfg) → NewShell → startup → go shell.Run() → Run → <-shell.Exited() → Close → exit"
+    "-run()": "error — config.Load → ログを開く → controller.New(*cfgPath, cfg) → NewShell(..., c.View()) → startup → go shell.Run() → Run → <-shell.Exited() → Close → exit"
   }
 }
 
@@ -459,7 +486,7 @@ process.pump -> process.Sink: "書き込む（素のバイト列）" {
 }
 
 # --- 制御シェルまわり
-controller.Controller -> process.view: "view（全体で 1 つ）" {
+controller.Controller -> process.View: "view（全体で 1 つ。寿命: taskmasterd と同じ）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
@@ -469,6 +496,17 @@ controller.Controller -> config.入口: "reload で Load と Diff を呼ぶ" {
 controller.Controller -> 記録.Status: "status の要求で作り、Table で行にする" {
   style.stroke-dash: 3
 }
-process.pump -> process.view: "書き込む（name:index/pid を付ける。宛先の型は未決）" {
+process.pump -> process.View: "Write(src, line)（整形は登録ごとの goroutine がする）" {
+  style.stroke-dash: 3
+}
+process.View -> process.registration: "regs 0..*（寿命: logs の追従の間。cancel で外す）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+}
+process.Process -> process.View: "view（Controller から借りる）" {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: false
+}
+process.registration -> process.Source: "match で照合する" {
   style.stroke-dash: 3
 }

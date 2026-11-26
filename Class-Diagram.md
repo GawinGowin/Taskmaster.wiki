@@ -39,15 +39,16 @@ YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、そ�
   踏み台として起動された taskmasterd は `main()` の冒頭の `IsSpawned` で判定され、`RunSpawn` が umask を設定してから本来のコマンドを exec する（pid はそのまま）。
   コマンドを `PATH` から探すのは親の側で、見つからなければ fork する前に失敗する
 - 出力は `Start()` のたびに作る `os.Pipe()` で受ける。子には書き端を渡し、`cmd.Start()` の後で親側の書き端を閉じ、
-  読み端ごとに `pump` を起動する（終了は誰も待たない）。`pump` は読んだバイト列をそのまま `Sink` に書き込むだけで、状態を持たない。
+  読み端ごとに `pump` を起動する（終了は誰も待たない）。`pump` は読んだバイト列をそのまま `Sink` に書き込み、同じ行を `View` にも渡す。状態は持たない。
+  `View` に渡す行の出どころ（name、index、pid、stderr かどうか）は、`Start()` が `Source` にして `pump` に渡す。pid は世代ごとに変わるが、`pump` の寿命は 1 世代なので起動時に決まる
   宛先が nil（`stdout:` が空）ならパイプを作らず、`cmd.Stdout` を nil のまま残して `os/exec` に `/dev/null` を開かせる
 - `Sink` は宛先ファイル 1 つにつき唯一の書き手。64 KiB までためて、まだ書き出していない最初の書き込みから 200ms でフラッシュする。`Close` はフラッシュしてから閉じる。
-  制御シェルへ出力するときは、`view` が `name:index` / pid のプレフィックスを付ける
+  制御シェルへ出力するときは、`View` に登録した宛先ごとの goroutine が `name:index/pid` のプレフィックスを付ける（[出力の多重化](Output-Multiplexing#登録)）
 
 ### `cmd/taskmasterd` — 実行ファイル
 
 `-c` で設定ファイルのパスを受け取り、`config.Load` で読む。`-l` のイベントログを `O_APPEND` で開いてから `controller.New(*cfgPath, cfg)` で組み立て
-（ログが開けないときに出力ファイルを空で作らないため）、`controller.NewShell` で制御シェルを作る。readline の初期化が失敗したら、子を起動する前に終わる。
+（ログが開けないときに出力ファイルを空で作らないため）、`controller.NewShell` で制御シェルを作る（`logs` で登録するために `c.View()` も渡す）。readline の初期化が失敗したら、子を起動する前に終わる。
 `slog.Logger`（TextHandler）を作って `startup` の行を書き、`go shell.Run()` でシェルを起動してから `Run(logger)` を実行する。
 `Run()` から戻ったら `<-shell.Exited()` でシェルの終了を待ち（[制御シェル](Control-Shell#main-はシェルを-join-する)）、`Controller.Close()` で全 `Sink` をフラッシュして閉じ、`exit` の行を書く。閉じるのに失敗したら stderr に出力し、終了コード 1 で終わる。
 
@@ -77,8 +78,9 @@ YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、そ�
   `ProgramGroup` は自分のパスしか知らず重複を判定できないので、同じパスを 1 つにまとめるのはレジストリ側。
   `ProgramGroup` と `Process` が持つのは、そこから引いたポインタ（同じパスなら `stdout` と `stderr` が同一。別の program とも共有する）
 - `Sink` を閉じるのは `Controller.Close()` だけ（`New` が途中で失敗したときと、taskmasterd の終了時）
-- `view` は全体で 1 つ。寿命は taskmasterd と同じで、宛先を差し替えるのも `Controller` 側
-- `Sink` と `view` は `sync.Mutex` を含むので、必ずポインタで持つ（値でコピーすると `go vet` の copylocks に引っかかる）
+- `View` は全体で 1 つ。`controller.New` が作り、寿命は taskmasterd と同じ。`Process` は `New` で受け取ったポインタを持ち、reload の `SetSpec` では変えない
+- `View` は宛先を持たない。宛先はシェルが `logs` のたびに `Register` で渡し、追従をやめるときに外す。登録は `View` が一覧で持ち、1 つずつ channel と書く goroutine を持つ
+- `Sink` と `View` は `sync.Mutex` を含むので、必ずポインタで持つ（値でコピーすると `go vet` の copylocks に引っかかる）
 
 ### イベント — `Controller` のループの語彙
 

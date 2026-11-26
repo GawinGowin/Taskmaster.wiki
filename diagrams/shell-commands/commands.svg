@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="340" viewBox="0 0 880 340" role="img" aria-label="7 つのコマンドと、ループに送るかどうか">
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="404" viewBox="0 0 880 404" role="img" aria-label="8 つのコマンドと、ループに送るかどうか">
 <style>/* BEGIN COMMON */
 :root{
 --bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
@@ -29,7 +29,7 @@ text.mono,tspan.mono{font-family:var(--mono)}
 .st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
 /* END COMMON */
 
-.f{display:flex;gap:10px;padding:18px;width:880px;height:340px}
+.f{display:flex;gap:10px;padding:18px;width:880px;height:404px}
 .lane{border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:12px}
 .shell{width:180px;flex:none}
 .loop{flex:1;display:flex;flex-direction:column}
@@ -39,14 +39,15 @@ text.mono,tspan.mono{font-family:var(--mono)}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .card{background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--blue);border-radius:6px;padding:7px 10px}
 .help{border-left-color:var(--purple)}
+.wide{grid-column:span 3}
 .cmd{font-weight:700;font-size:13.5px}
 .args{color:var(--muted)}
 .desc{font-size:13px;margin-top:3px}
 .note{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.45}
 .foot{font-size:12px;color:var(--muted);margin-top:auto;padding-top:8px}
 </style>
-<rect class="frame" x="0.5" y="0.5" width="879" height="339" rx="8"/>
-<foreignObject x="0" y="0" width="880" height="340">
+<rect class="frame" x="0.5" y="0.5" width="879" height="403" rx="8"/>
+<foreignObject x="0" y="0" width="880" height="404">
 <div xmlns="http://www.w3.org/1999/xhtml" class="x f">
   <div class="lane shell">
     <div class="lh">シェルだけで答える</div>
@@ -69,6 +70,7 @@ text.mono,tspan.mono{font-family:var(--mono)}
       <div class="card"><div><code class="cmd">restart</code> <code class="args">&lt;target&gt;...</code></div><div class="desc">停止してから起動する</div></div>
       <div class="card"><div><code class="cmd">reload</code></div><div class="desc">設定ファイルを読み直し、差分を適用する</div></div>
       <div class="card"><div><code class="cmd">quit</code></div><div class="desc">shutdown を始め、シェルを終える。Ctrl-D も同じ要求を送る</div></div>
+      <div class="card wide"><div><code class="cmd">logs</code> <code class="args">[&lt;target&gt;...]</code></div><div class="desc">対象の出力を追い続け、q で戻る。ループは対象を検証するだけ</div></div>
     </div>
     <div class="foot"><code>&lt;target&gt;...</code> は対象を 1 個以上、<code>[&lt;target&gt;...]</code> は 0 個以上。reload と quit は引数を取らない</div>
   </div>
