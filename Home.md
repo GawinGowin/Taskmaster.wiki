@@ -1,25 +1,5 @@
 # Taskmaster
 
-> 概要: このプロジェクトの目標は、supervisor に似た機能を持つジョブ制御デーモンを作ることです。
->
-> バージョン: 3.1
-
-> [!NOTE]
-> このページは課題文の日本語訳。実装の説明は次のページにある。
->
-> - [プロセスのライフサイクル](Process-Lifecycle)（状態機械・再起動・停止・shutdown）
-> - [設定の再読み込み](Config-Reload)（SIGHUP と `reload`・差分の分け方・状態ごとの動作）
-> - [並行モデル](Concurrency-Model)（単一ライター・世代番号・watcher）
-> - [クラス図](Class-Diagram)
-> - [出力の多重化](Output-Multiplexing)（pipe・pump・Sink・view）
-> - [制御シェル](Control-Shell)（readline・コマンドの解析・終了の合流）
-> - [シェルのコマンドと出力](Shell-Commands)（`status` の列・`help`・エラーの文面・スナップショット）
-> - [本家 supervisord と意図的に違えるところ](Differences-From-Supervisord)
-> - [検証シナリオ](Test-Scenarios)（`configs/taskmasterd.yaml` と `scripts/test.sh`）
-> - [イベントログ](Event-Log)（`-l` のファイルに何が 1 行ずつ出るか）
->
-> 使い方と設定ファイルの仕様は [README](https://github.com/GawinGowin/Taskmaster#readme)。
-
 ---
 
 ## 目次
