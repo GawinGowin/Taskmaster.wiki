@@ -1,6 +1,7 @@
 # 並行モデル
 
 taskmasterd の中で goroutine がどう分かれ、状態をどう守っているか。[クラス図](Class-Diagram)の「イベント」節の背景にあたる。
+守る規則の一覧は[不変条件](Invariants#状態とイベント)。
 
 ## 単一ライター
 
@@ -49,7 +50,7 @@ case evStartTimeElapsed:
 `BACKOFF` を打ち切って `STOPPED` にしたときも同じで、残っている backoff のタイマーは状態が `BACKOFF` ではないので捨てられる。
 もう一度 `BACKOFF` に戻るには `start()` を通るしかなく、そこで `gen` が進むので、古いタイマーのイベントが新しい世代のものとして扱われることも無い。
 
-照合は `id` と `gen` の組で行うので、同じ `id` の `gen` が戻ると効かなくなる。reload で設定が変わったプロセスを、`Process` を作り直さずに spec だけ差し替えるのはこのため。作り直すと `gen` が 0 から数え直しになり、止めている途中の古い子の `evExited` が新しい子の世代と一致しうる（[設定の再読み込み](Config-Reload#プロセスを作り直さない理由)）。
+照合は `id` と `gen` の組で行うので、同じ `id` の `gen` が戻ると効かなくなる。reload で設定が変わったプロセスを、`Process` を作り直さずに spec だけ差し替えるのはこのため。作り直すと `gen` が 0 から数え直しになり、止めている途中の古い子の `evExited` が新しい子の世代と一致しうる（[判断の一覧](Design-Decisions#プロセスを作り直さない理由)）。
 
 この照合が効くのは、イベントに載る `gen` がタイマーを設定した時点の値だから。タイマーのクロージャの中では `p` を読まない。
 `id` と `gen` は `AfterFunc` を呼ぶ前にループで取り、クロージャには値として渡す。クロージャはランタイムの goroutine で発火時に走るので、
@@ -64,9 +65,7 @@ case evStartTimeElapsed:
 （`internal/controller/controller.go` の `start`）。
 「起動失敗か、期待どおりの終了か、こちらが止めたのか」の判断は watcher ではせず、ループに任せる。
 
-- `SIGCHLD` ハンドラは書かない。Go ランタイムが子プロセスを管理していて、`signal.Notify(SIGCHLD)` はそれと干渉する。`cmd.Wait()` が `wait4` するのでゾンビも残らない
-- 定期的な tick（生存確認の巡回）も持たない。`cmd.Wait()` はプロセスの終了を取りこぼさないので、tick を足しても保険にしかならない
-- `/proc` の有無で生死を判定しない。ゾンビも `/proc` に残る
+- `SIGCHLD` ハンドラ、定期的な生存確認の tick、`/proc` による生死の判定は持たない（理由は[判断の一覧](Design-Decisions#子の終了を-wait-だけで検出する)）
 - `exec.Cmd` は `wait` 関数の中にだけ置き、`Process` は `*os.Process` しか持たない（`internal/process/process.go` の `Start`）。`cmd.Wait()` が書き込む `cmd.ProcessState` をループ側から読めないようにするため（読めると `-race` に出る）
 - 0 以外の終了コードやシグナルによる終了は `*exec.ExitError` として返るが、それは「異常」ではないので取り除き、`evExited.err` には wait 自体の失敗だけを残す
 - 終了時刻は watcher が `wait()` から戻った直後に `time.Now()` で取り、`evExited.when` に載せる。ループで取ると、ループが混んでいる間の待ち時間が終了時刻に入る

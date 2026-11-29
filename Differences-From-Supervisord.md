@@ -11,7 +11,7 @@
 |---|---|---|---|
 | SIGHUP | 全プロセス停止 → 設定を読み直し → 全起動 | 差分適用。消えた program は止める、増えた program は起動する、設定が変わった program だけ再起動する。変わっていない program には触らない | 課題文が「再読み込みで変更されていないプロセスを再起動してはいけない」と明示している。本家の SIGHUP をそのまま真似ると要件を満たせない |
 | `reload` コマンド | supervisord 自体を再起動する（全プロセスが一度停止する）。差分適用は `update` | `reload` = 差分適用（本家の `update` と同じ動作） | 課題文の `reload` は「メインプログラムを停止せずに設定を再読み込み」。意味は本家の `update` |
-| 設定が変わった program（`update` / `reload`） | group を止めて消し、追加し直す。起動するのは `autostart=true` のプロセスだけ。止まるまで待ってから応答を返す | 動いていたプロセスは新しい設定で起動し直し、止まっていたプロセスは `autostart` に従う。`Process` は作り直さない。止まるのを待たずに応答を返す | 手で `start` した `autostart: false` の program が、設定を直しただけで止まったままにならない。`Process` を作り直さないのは `gen` を数え直さないため（[設定の再読み込み](Config-Reload#プロセスを作り直さない理由)） |
+| 設定が変わった program（`update` / `reload`） | group を止めて消し、追加し直す。起動するのは `autostart=true` のプロセスだけ。止まるまで待ってから応答を返す | 動いていたプロセスは新しい設定で起動し直し、止まっていたプロセスは `autostart` に従う。`Process` は作り直さない。止まるのを待たずに応答を返す | 手で `start` した `autostart: false` の program が、設定を直しただけで止まったままにならない。`Process` を作り直さないのは `gen` を数え直さないため（[判断の一覧](Design-Decisions#プロセスを作り直さない理由)） |
 | `numprocs` だけが変わった program | 設定が変わった program と同じ扱い。group 全体を止めて起動し直す | 増やした index を起動し、減らした index を止める。残る index には触らない | 課題文の「変更されていないプロセスを再起動してはいけない」を、program 単位ではなくプロセス単位で守る |
 | 設定の形式 | INI | YAML（1 ファイル 1 ドキュメント。未知のキーはエラー） | 課題は形式を任せている。付録の例が YAML |
 | 変数の展開 | `%(ENV_X)s`、`%(here)s` など | `${VAR}`（リテラルの `$` は `$$`）。展開するのは `cmd` / `workingdir` / `stdout` / `stderr` だけで、未定義なら起動前にエラー | YAML の中で `%(...)s` は読みにくい。未定義を黙って空文字にすると `${LOGDIR}/x.log` が `/x.log` になる事故が起きる |
@@ -20,12 +20,23 @@
 | backoff の待ち時間 | 1 秒単位で線形（1, 2, 3 秒…） | 500 ms 単位で線形（0.5, 1, 1.5 秒…） | 線形であることは揃えた。単位は暫定 |
 | ログのローテーション | `stdout_logfile_maxbytes` / `backups` | やらない | 必須要件に無い |
 | `numprocs > 1` の出力先 | `%(process_num)02d` で 1 プロセス 1 ファイルにできる（`process_name` に含めないと設定エラー） | 設定に書いたパスを全プロセスで共有する。書くのは taskmasterd の中の 1 つの `sink` だけなので行は混ざらない（`O_APPEND`） | 本家がファイルを分けるのは、ローテーションが互いのファイルを消してしまうから。ローテーションが無いなら混ざってよい。行の識別は[出力の多重化](Output-Multiplexing)のビュー層で付ける |
-| `start` / `stop` の応答 | `RUNNING`（`startsecs` 後）／`STOPPED` になるまで待ってから返す | `STARTING` ／ `STOPPING` に入った直後に返す | 待つ間の Ctrl-C は SIGINT として届き、taskmasterd 全体が shutdown する。本家は supervisorctl だけが終わる（[応答を返す時点](Shell-Commands#応答を返す時点)） |
+| `start` / `stop` の応答 | `RUNNING`（`startsecs` 後）／`STOPPED` になるまで待ってから返す | `STARTING` ／ `STOPPING` に入った直後に返す | 待つ間の Ctrl-C は SIGINT として届き、taskmasterd 全体が shutdown する。本家は supervisorctl だけが終わる（[判断の一覧](Design-Decisions#応答を待たない理由)） |
 | program 全体の指定 | `name:*`（`status workers` は `no such process`） | `name` | ID が常に `name:index` なので、`:` の無い引数は program を指すと決められる |
 | `status` の表 | 見出し行が無い。`BACKOFF` / `FATAL` は `Exited too quickly` | 1 行目に見出し行（`NAME STATE PID UPTIME INFO`）を出す。`BACKOFF` / `FATAL` の `INFO` は終わり方（`exit status 1`、`terminated by signal 9`）か `exec` のエラー文 | 起動失敗の理由が、ログを開かずに分かる（[`status`](Shell-Commands#status)） |
 | `STOPPING` 中の `start` | 受け付けない | 予約し、`STOPPED` に入ったら起動する | `stop` の直後に `start` を打っても、`stoptime` が過ぎるまで打ち直さずに済む |
 | 出力の破棄 | 未指定は `AUTO`（ログファイルを自動生成）、`NONE` で破棄 | 未指定も空もどちらも `/dev/null` に捨てる | ローテーションをしないので、自動で作ったファイルが際限なく大きくなる `AUTO` は採れない |
-| 子の出力を端末で追う | `tail -f <name> [stdout\|stderr]`。supervisord が出力ファイルを 0.1 秒ごとに読み、増えた分を返す。1 プロセスの 1 ストリームだけで、行に出どころは付かない。Ctrl-C で止める | `logs [<target>...]`。ファイルを読まず、`pump` から view に渡った行をメモリの上で受け取る。複数のプロセスをまとめて追え、行に `name:index/pid` が付く。`q` で戻る | 出力ファイルは `numprocs` 個のプロセスが共有するので、読み出しても出どころが分からない（[ファイルを読み出さない理由](Output-Multiplexing#ファイルを読み出さない理由)）。Ctrl-C で止める形にしないのは、`Readline()` の外の Ctrl-C が taskmasterd 全体を shutdown させるから（[`logs`](Shell-Commands#logs)） |
+| 子の出力を端末で追う | `tail -f <name> [stdout\|stderr]`。supervisord が出力ファイルを 0.1 秒ごとに読み、増えた分を返す。1 プロセスの 1 ストリームだけで、行に出どころは付かない。Ctrl-C で止める | `logs [<target>...]`。ファイルを読まず、`pump` から view に渡った行をメモリの上で受け取る。複数のプロセスをまとめて追え、行に `name:index/pid` が付く。`q` で戻る | 出力ファイルは `numprocs` 個のプロセスが共有するので、読み出しても出どころが分からない（[判断の一覧](Design-Decisions#ファイルを読み出さない理由)）。Ctrl-C で止める形にしないのは、`Readline()` の外の Ctrl-C が taskmasterd 全体を shutdown させるから（[`logs`](Shell-Commands#logs)） |
+
+## イベントログ
+
+| | supervisord | taskmaster |
+|---|---|---|
+| 行の形 | 文。`2026-09-27 20:01:02,001 INFO spawned: 'crash' with pid 2164037` | `key=value`。`msg` は固定の語 |
+| 起動成功 | `INFO success: crash entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)` | `INFO msg=transition ... from=STARTING to=RUNNING starttime=1` |
+| 予期しない死 | `WARN exited: crash (exit status 42; not expected)` | `WARN msg=transition ... to=EXITED exitcode=42 expected=false` |
+| SIGKILL | `WARN killing 'stubborn' (2164769) with SIGKILL` | `WARN msg=kill id=stubborn:0 pid=2164769 signal=9 stoptime=5` |
+| レベル | `STARTING` 中の死は WARN、`FATAL`（`gave up:`）は INFO | `→ BACKOFF` は WARN、`→ FATAL` は ERROR |
+| レベル切り替え（`-e`）・ローテーション（`-y` / `-z`） | ある | 無い |
 
 ## 同じにしているところ
 
