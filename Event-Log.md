@@ -6,7 +6,7 @@ taskmasterd が「何が起きたか」を 1 行ずつ追記するファイル�
 - ファイルは `taskmasterd.log`（カレントディレクトリ）。`-l <path>` で変えられる。追記なので前回の起動の行も残る
 - 標準出力には出さない。端末で見たいなら別の端末で `tail -f` する
 - 起動前のエラー（設定エラー、ログファイルが開けない など）はこのファイルではなく stderr に出る。ログファイルが開けなければ子を 1 つも起動せずに終了する
-- 実装は [`controller.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go)、`startup` / `exit` は [`taskmasterd.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/cmd/taskmasterd/taskmasterd.go#L79-L85)
+- 実装は `internal/controller/controller.go`、`startup` / `exit` は `cmd/taskmasterd/taskmasterd.go` の `run`
 
 ## レベルと、見るべき行
 

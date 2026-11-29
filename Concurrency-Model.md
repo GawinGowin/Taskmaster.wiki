@@ -9,7 +9,7 @@ taskmasterd の中で goroutine がどう分かれ、状態をどう守ってい
 
 ![イベントを送る goroutine とタイマー、events channel、Run() のループの関係](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/concurrency-model/single-writer.svg)
 
-イベントは 6 種類。値を運ぶだけで、振る舞いは持たない（[`event.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/event.go)）。
+イベントは 6 種類。値を運ぶだけで、振る舞いは持たない（`internal/controller/event.go`）。
 
 | イベント | 誰が送るか | 中身 |
 |---|---|---|
@@ -61,19 +61,19 @@ case evStartTimeElapsed:
 ## プロセスの終了は `cmd.Wait()` だけで検出する
 
 プロセスごとに watcher goroutine を 1 本起動し、`Start()` が返す `wait` 関数を 1 回だけ呼んで `evExited` を送る
-（[`start`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L210-L239)）。
+（`internal/controller/controller.go` の `start`）。
 「起動失敗か、期待どおりの終了か、こちらが止めたのか」の判断は watcher ではせず、ループに任せる。
 
 - `SIGCHLD` ハンドラは書かない。Go ランタイムが子プロセスを管理していて、`signal.Notify(SIGCHLD)` はそれと干渉する。`cmd.Wait()` が `wait4` するのでゾンビも残らない
 - 定期的な tick（生存確認の巡回）も持たない。`cmd.Wait()` はプロセスの終了を取りこぼさないので、tick を足しても保険にしかならない
 - `/proc` の有無で生死を判定しない。ゾンビも `/proc` に残る
-- `exec.Cmd` は `wait` 関数の中にだけ置き、`Process` は `*os.Process` しか持たない（[`Start`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/process/process.go#L61-L72)）。`cmd.Wait()` が書き込む `cmd.ProcessState` をループ側から読めないようにするため（読めると `-race` に出る）
+- `exec.Cmd` は `wait` 関数の中にだけ置き、`Process` は `*os.Process` しか持たない（`internal/process/process.go` の `Start`）。`cmd.Wait()` が書き込む `cmd.ProcessState` をループ側から読めないようにするため（読めると `-race` に出る）
 - 0 以外の終了コードやシグナルによる終了は `*exec.ExitError` として返るが、それは「異常」ではないので取り除き、`evExited.err` には wait 自体の失敗だけを残す
 - 終了時刻は watcher が `wait()` から戻った直後に `time.Now()` で取り、`evExited.when` に載せる。ループで取ると、ループが混んでいる間の待ち時間が終了時刻に入る
 
 ## 状態遷移は 1 か所に集める
 
-状態を変える関数は [`to(lvl, p, next, attrs...)`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L194-L208) の 1 つだけ。
+状態を変える関数は `to(lvl, p, next, attrs...)` の 1 つだけ。
 ここで `id` `from` `to` `gen`（と `pid`）に遷移ごとの属性を足し、`-l` のファイルに `msg=transition` の行として書く。状態機械のデバッグ出力とイベントログは同じものになる
 （[イベントログ](Event-Log)）。遷移でない行（`spawn` `kill` `signal` `signal_error`）もループの中で書き、`startup` / `exit` は `Run()` の前後に `main` が書く。
 ループの外の goroutine はログを書かない。

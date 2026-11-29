@@ -3,8 +3,8 @@
 ディフェンスで試される「手動 kill」「起動失敗」「大量出力」を手で再現するための道具。公開リポジトリの 2 ファイルだけで動く。
 手で動かして[イベントログ](Event-Log)を読む。
 
-- [`scripts/test.sh`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/scripts/test.sh) — 被験プロセス。環境変数でふるまいを切り替える 1 本のスクリプト
-- [`configs/taskmasterd.yaml`](https://github.com/GawinGowin/Taskmaster/blob/3c0574b/configs/taskmasterd.yaml) — 機能 1 つ = program 1 つで並べた設定（12 program。`fullbuf` だけ `test.sh` ではなく python）
+- `scripts/test.sh` — 被験プロセス。環境変数でふるまいを切り替える 1 本のスクリプト
+- `configs/taskmasterd.yaml` — 機能 1 つ = program 1 つで並べた設定（12 program。`fullbuf` だけ `test.sh` ではなく python）
 
 ## 動かし方
 
@@ -77,7 +77,7 @@ shutdown すると全 program を同時に停止するので、taskmasterd が�
 
 ## 最小の例
 
-[`configs/minimal.yaml`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/configs/minimal.yaml) は `./logs/` に書く 5 program の設定で、
+`configs/minimal.yaml` は `./logs/` に書く 5 program の設定で、
 `TM_ROOT` が要らない。`sh -c` の 5 秒ループ（`hello` / `quiet`）、`echo` 1 回（`oneshot`）、即 `exit 3`（`fails`。起動失敗として 4 回試して `FATAL`）、
 `autostart: false`（`manual`）が 1 画面で見られる。全部終わっても taskmasterd は待ち続けるので、Ctrl-C で終了する。
 
@@ -87,7 +87,7 @@ shutdown すると全 program を同時に停止するので、taskmasterd が�
 
 ## 本家と並べて比べる
 
-[`configs/supervisord.conf`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/configs/supervisord.conf) は同じ `test.sh` を
+`configs/supervisord.conf` は同じ `test.sh` を
 supervisor 4.3.0 で動かす設定（`mise` で `supervisord` が入る）。挙動の差は[本家との違い](Differences-From-Supervisord)。
 
 ```sh

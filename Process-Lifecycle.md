@@ -17,11 +17,11 @@ taskmasterd が子プロセス 1 つをどう扱うか。状態は 7 つで、�
 | `EXITED` | `RUNNING` から死んだ。期待どおりかどうかは `exitcodes` 次第 | ○ |
 | `FATAL` | 起動失敗が続いたので諦めた | ○ |
 
-「終端」は shutdown の完了判定に使う（後述）。定義は [`state.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/process/state.go#L3-L21)。
+「終端」は shutdown の完了判定に使う（後述）。定義は `internal/process/state.go`。
 
 ## プロセスが死んだときの判断は 4 通り
 
-プロセスが死んだと分かったとき、そのときの状態で処理が変わる（[`Run()` の `evExited`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L91-L133)）。
+プロセスが死んだと分かったとき、そのときの状態で処理が変わる（`internal/controller/controller.go` の `Run()` の `evExited`）。
 
 ![プロセスが死んだときの状態ごとの判断と、そのあとの状態](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/process-lifecycle/death.svg)
 
@@ -35,7 +35,7 @@ taskmasterd が子プロセス 1 つをどう扱うか。状態は 7 つで、�
 
 </details>
 
-シグナルで死んだ場合は常に「期待しない終了」。終了コードとシグナルによる死の区別は `os.ProcessState` から取る（[`death` / `isExpected`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L372-L394)）。
+シグナルで死んだ場合は常に「期待しない終了」。終了コードとシグナルによる死の区別は `os.ProcessState` から取る（`internal/controller/controller.go` の `death` / `isExpected`）。
 
 > [!IMPORTANT]
 > **`startretries` は「起動に失敗した」回数であって「再起動した」回数ではない。**
@@ -53,7 +53,7 @@ taskmasterd が子プロセス 1 つをどう扱うか。状態は 7 つで、�
 `exec` 自体の失敗（実行ファイルが無い、権限が無い、`workingdir` が無い）も同じ経路を通る。`STARTING` に入ったあとで失敗した扱いになり、
 `FATAL` には直接移らない。
 
-500 ms という単位は暫定値（本家は 1 秒単位）。実装は [`startFailed`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L241-L267)。
+500 ms という単位は暫定値（本家は 1 秒単位）。実装は `internal/controller/controller.go` の `startFailed`。
 
 ## 停止は 3 段階
 
@@ -77,13 +77,12 @@ taskmaster は常にグループ宛（設定項目を増やさない）。
 `stoptime` 内に死ねば `STOPPED`。過ぎれば `SIGKILL` を送り、死んだ時点で `STOPPED`。どちらも `EXITED` ではなく `STOPPED` になる。
 `BACKOFF` で待っているプロセスを止める場合はプロセスが存在しないので、再試行を取り消してそのまま `STOPPED` にする。
 
-実装は [`stop`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L269-L294) と
-[`sendSignal`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L305-L327)。
+実装は `internal/controller/controller.go` の `stop` と `sendSignal`。
 送れなかったときは `msg=signal_error` を書いて続ける（送り先がすでにいない `ESRCH` なら INFO、それ以外は ERROR）。
 
 ## shutdown（SIGINT / SIGTERM）
 
-taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る（[`Run()` の `evSignal`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L144-L173)）。
+taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る（`internal/controller/controller.go` の `Run()` の `evSignal`）。
 
 ![shutdown の 3 つの手順と、全プロセスが終端状態になるまで](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/process-lifecycle/shutdown.svg)
 

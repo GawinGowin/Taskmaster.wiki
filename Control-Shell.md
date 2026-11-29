@@ -127,7 +127,7 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
 </details>
 
 - 引用符は解釈しない。引数に空白が入ることは無いから。
-  program 名は設定を読む時点で英数字と `_` `.` `-` に限られ（[`validateProgramNames`](https://github.com/GawinGowin/Taskmaster/blob/4a421ab/internal/config/load.go#L13-L35)）、
+  program 名は設定を読む時点で英数字と `_` `.` `-` に限られ（`internal/config/load.go` の `validateProgram`）、
   `:` を含まないので `name:index` の区切りも曖昧にならない。先頭の `-` も拒否するので、引数がオプションに見えることもない
 - index の検査に `strconv.Atoi` は使わない。`Atoi` は `+1` と `-1` も受け付けるので、`workers:+1` が `workers:1` として通ってしまう
 - `flag` パッケージは使わない。オプションを持つコマンドが無いから。
