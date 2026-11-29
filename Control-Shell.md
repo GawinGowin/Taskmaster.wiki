@@ -1,7 +1,7 @@
 # 制御シェル
 
 taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンドの設計。
-状態を書き換えるのは `Controller` のループ 1 本だけ、という[並行モデル](Concurrency-Model)を前提にする。
+状態を書き換えるのは `Controller` のループ 1 本だけ、という[並行モデル](Concurrency-Model)を前提にする。守る規則の一覧は[不変条件](Invariants#制御シェル)。
 各コマンドの引数と、端末に出す文面は[シェルのコマンドと出力](Shell-Commands)にある。
 
 外部依存は [`github.com/chzyer/readline`](https://github.com/chzyer/readline) v1.5.1。
@@ -68,29 +68,14 @@ taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンド�
   これで `Readline()` が `io.EOF` を返し、シェルは次の送信の `select` で `done` が閉じていることに気づいて終了する（[終了](#終了)）
 - channel で待っている箇所は `done` で、`Readline()` だけは `rl.Close()` でブロックを解く。
   `rl.Close()` は、`done` の合図を readline に伝える役目を持つ
-- `Run()` は `rl` を知らない。`Run()` がするのは `done` を閉じるところまでで、誰が `done` を見ているかは知らなくてよい。
-  `rl` を `Controller` に渡すと、ループが readline に依存し、端末なしで `Run()` を動かすテストも書きにくくなる
-- `rl` は `NewShell` が作り、`Shell` の非公開フィールドに入れる。`main` は `*Shell` を持つが `rl` には触れず、`rl.Close()` を呼ぶのは `Shell` の中だけ。
-  `main` が `Run()` のあとに `rl.Close()` を呼ぶ案は採らない。`main` が `rl` に触れる経路が要るから
-- `NewShell` を `Shell.Run()` と分けて `main` で先に呼ぶのは、readline の初期化が失敗しうるから。`controller.New` のあと `Run()` の前に呼べば、autostart で子を起動する前にエラーで終われる
+- `rl` は `NewShell` が作り、`Shell` の非公開フィールドに入れる。`rl.Close()` を呼ぶのは `Shell` の中だけで、`Run()` も `main` も `rl` に触れない。
+  `main` は `controller.New` のあと、`Run()` の前に `NewShell` を呼ぶ（理由は[判断の一覧](Design-Decisions#rl-を-shell-の中に閉じ込める)）
 - クローズ用 goroutine は `Shell.Run()` の冒頭で起動する。`Shell.Run()` を始める前に `done` が閉じていても、閉じた channel からの受信はすぐ戻るので、最初の `Readline()` が `io.EOF` を返す
-
-### ブロックを解かないと何が起きるか
-
-取り残されたシェルがどうなるかは、`main` が `Run()` とシェルのどちらの終了を待つかで変わる。
-
-| `main` が待つもの | 取り残されたシェルは | ブロックを解かないと |
-|---|---|---|
-| `Run()`（`main` が `Run()` を呼び、シェルは別の goroutine。taskmasterd はこちら） | `main` が return するとプロセスごと消える | 送信・応答待ちで取り残されても実害は無い。`Readline()` の中で消えると端末が raw mode のまま残る |
-| シェル（シェルを `main` で実行し、`Run()` は別の goroutine） | `main` が return しない | 3 か所のどこでブロックしていても、taskmasterd が終わらない |
-
-- どちらの形でも `done` と `rl.Close()` は要る。前者は端末を raw mode から戻すため、後者はプロセスを終わらせるため
-- 前者で raw mode が残るのは、`main` が return するとほかの goroutine の `defer` が実行されないから。シェルの中に `defer rl.Close()` を書いても、`Readline()` でブロックしたまま消えれば呼ばれない
-- `rl.Close()` をクローズ用 goroutine に任せても、前者には同じ問題がある。`main` が `Run()` の直後に return すると、クローズ用 goroutine が `rl.Close()` を呼ぶ前にプロセスが消えうる
 
 ### `main` はシェルを join する
 
-taskmasterd は前者の形をとる。`main` は `Run()` から戻ったあと、`<-exited` でシェル goroutine の終了を待ってから return する。
+taskmasterd は `main` が `Run()` を呼び、シェルを別の goroutine で動かす（もう一方の形と比べた理由は[判断の一覧](Design-Decisions#ブロックを解かないと何が起きるか)）。
+`main` は `Run()` から戻ったあと、`<-exited` でシェル goroutine の終了を待ってから return する。
 
 ```
 Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()──▶ Readline() が戻る ──▶ シェルが return ──close(exited)──▶ main が return
@@ -126,18 +111,12 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
 
 </details>
 
-- 引用符は解釈しない。引数に空白が入ることは無いから。
-  program 名は設定を読む時点で英数字と `_` `.` `-` に限られ（[`validateProgramNames`](https://github.com/GawinGowin/Taskmaster/blob/4a421ab/internal/config/load.go#L13-L35)）、
-  `:` を含まないので `name:index` の区切りも曖昧にならない。先頭の `-` も拒否するので、引数がオプションに見えることもない
-- index の検査に `strconv.Atoi` は使わない。`Atoi` は `+1` と `-1` も受け付けるので、`workers:+1` が `workers:1` として通ってしまう
-- `flag` パッケージは使わない。オプションを持つコマンドが無いから。
-  既定の `ExitOnError` のまま使うと、不正な 1 行で taskmasterd ごと `os.Exit(2)` する
-- 意味解析をシェル側に置かない。名前と `numprocs` は reload で変わる `Controller` の状態だから。
-  構文解析は `Controller` を知らない純関数にしておき、「何を打っても落ちない」ことをテーブルテストで固定する
+- program 名は設定を読む時点で英数字と `_` `.` `-` に限られる（`internal/config/load.go` の `validateProgram`）。`:` も先頭の `-` も含まない
+- 引用符は解釈せず、index の検査に `strconv.Atoi` を使わず、`flag` パッケージも使わない。意味解析はループに置き、構文解析は `Controller` を知らない純関数にする（理由は[判断の一覧](Design-Decisions#解析で使わないもの)）
 - 対象の形の検査は、送る側（シェル）と受ける側（ループ）の両方で行う。サーバーとクライアントで同じ検証をするため。
   ループは要求の送り手を信用せず、シェル以外から届いた要求も同じ規則で弾く。弾いたときは構文エラーと同じ文面を応答で返し、その要求の処理を打ち切る
 - 補完器もディスパッチ表（名前 → ハンドラ）からコマンド名を引く。コマンド名を 2 か所に持たない
-- `help` は構文解析で完結し、ループに送らない。文面をディスパッチ表から作れて、`Controller` の状態を読まないから
+- `help` は構文解析で完結し、ループに送らない
 - 構文エラーと意味のエラーの文面は[シェルのコマンドと出力](Shell-Commands#解析のエラー)にそろえる
 
 ## 要求と応答
@@ -145,11 +124,10 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
 ![シェルが要求を送り、ループが応答を返すまで。シェルがブロックする 3 か所](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/control-shell/request-reply.svg)
 
 - 要求は解析済みの値で、応答用の channel（`chan<- []string`）を同梱する。応答は端末に出す行の列で、ループが作る。`status` の表も、ループが `process.Table` で行にしてから返す（[スナップショット](Shell-Commands#スナップショットprocessstatus)）。シェルは受け取った行をそのまま書く
-- シェルは送るときも応答を待つときも、`done` を一緒に見る。`Run()` から戻ったあとは誰も受け取らないので、そうしないとシェルが取り残される（[ブロックを解かないと何が起きるか](#ブロックを解かないと何が起きるか)）
+- シェルは送るときも応答を待つときも、`done` を一緒に見る。`Run()` から戻ったあとは誰も受け取らないので、そうしないとシェルが取り残される（[ブロックを解かないと何が起きるか](Design-Decisions#ブロックを解かないと何が起きるか)）
 - 停止シグナルを送るのは、要求を受けたループが呼ぶ `stop()`。シェルからの停止には `by=shell` を付ける（[イベントログ](Event-Log)で予約済み）。
   停止シグナルを送るためだけのイベントは作らない
-- `start` / `stop` / `restart` の応答は、遷移を 1 つ進めた直後（`STARTING` / `STOPPING` に入った時点）に返す。
-  `STOPPED` まで待つと、`stubborn` のように TERM を無視する program では最大 `stoptime` 秒プロンプトが戻らず、その間の Ctrl-C は[Ctrl-C とシグナル](#ctrl-c-とシグナル)の表の 2 行目に当たる（[応答を返す時点](Shell-Commands#応答を返す時点)）
+- `start` / `stop` / `restart` の応答は、遷移を 1 つ進めた直後（`STARTING` / `STOPPING` に入った時点）に返す（待たない理由は[判断の一覧](Design-Decisions#応答を待たない理由)）
 
 ## 終了
 
@@ -243,11 +221,7 @@ taskmaster> start db               ← 空白を足す
 
 ### readline の `PrefixCompleter` は使わない
 
-補完器は、readline の `AutoCompleter`（`Do(line []rune, pos int) ([][]rune, int)`）を自前で実装する。`PrefixCompleter` では次の 2 つができないから。
-
-- `PcItem` と `PcItemDynamic` は、候補の末尾に必ず空白を足す（[complete_helper.go#L66-L72](https://github.com/chzyer/readline/blob/v1.5.1/complete_helper.go#L66-L72)、[#L86-L87](https://github.com/chzyer/readline/blob/v1.5.1/complete_helper.go#L86-L87)）。`nginx` のあとに空白が入る
-- `PrefixCompleter` は語を空白でしか区切らないので、`nginx:` の続きを候補にするには `nginx:0` 〜 `nginx:11` を丸ごと返すことになる。
-  readline は候補を「打った部分 + 候補の残り」で表示するので（[complete.go#L201](https://github.com/chzyer/readline/blob/v1.5.1/complete.go#L201)、[#L222-L223](https://github.com/chzyer/readline/blob/v1.5.1/complete.go#L222-L223)）、80 桁の端末では `nginx:0    nginx:1 …` が 2 行に並ぶ
+補完器は、readline の `AutoCompleter`（`Do(line []rune, pos int) ([][]rune, int)`）を自前で実装する。`PrefixCompleter` を使わない理由は[判断の一覧](Design-Decisions#prefixcompleter-を使わない理由)。
 
 `Do` が返す 2 つ目の値は、「候補と共通の、すでに打った部分の長さ」。`nginx:` のあとでは、`:` より後ろだけを語と見なして返す。
 `nginx:` まで打った時点なら長さ 0 と `0` 〜 `11` を返し、`nginx:1` なら長さ 1 と `""` `0` `1`（`1` `10` `11` の残り）を返す。こうすると readline は `:` の後ろだけを表示し、選んだ候補をカーソルの位置に書き足す。
@@ -259,7 +233,7 @@ taskmaster> start db               ← 空白を足す
   ここから `Controller` のフィールドを直接読むと、reload で program が入れ替わるとき data race になる
 - ループは program 名と `numprocs` の組の一覧を作り、`atomic.Pointer` に入れて公開する。作り直すのは `New` と reload のときだけ。
   公開した一覧は書き換えず、変わるときは新しい一覧を作ってポインタごと差し替える。補完器は `Load()` した一覧を読むだけなので、ロックが要らない
-- 候補に状態は使わない（`start` のあとに `STOPPED` のプロセスだけを出す、などはしない）。状態は 1 秒に何回も変わるので、`atomic.Pointer` で公開するには向かない
+- 候補に状態は使わない（`start` のあとに `STOPPED` のプロセスだけを出す、などはしない。理由は[判断の一覧](Design-Decisions#補完の候補に状態を使わない)）
 - `numprocs` が端末の 1 画面に収まらないほど大きいと、候補が画面からあふれる。readline には bash の `Display all 100 possibilities?` に当たる確認が無い。試したのは `numprocs: 12` まで
 
 ## 図の再生成

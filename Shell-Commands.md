@@ -25,10 +25,12 @@
 
 </details>
 
-- `stopall` は持たない。`stop all` と同じ動作に 2 つ目の名前を付けることになり、`start` と `restart` にだけ `all` 版が無い理由も説明できなくなる
-- `help` はループに送らない。文面はディスパッチ表から作れて、`Controller` の状態を読まないから。shutdown 中でも表示できる
-- 端末に出す文面は英語で、ASCII だけにする。列を揃えるときにバイト数と表示幅が一致する。日本語を混ぜると 1 文字が 2 桁を占め、`len()` で幅を数えられない
-- 応答も `rl.Stdout()` に書く。非同期の出力（[出力の多重化](Output-Multiplexing)のビュー層）と書き込み口を 1 つにそろえる
+- `stopall` は持たない
+- `help` はループに送らない。shutdown 中でも表示できる
+- 端末に出す文面は英語で、ASCII だけにする
+- 応答も、[出力の多重化](Output-Multiplexing)のビュー層の行と同じ `rl.Stdout()` に書く
+
+理由は[判断の一覧](Design-Decisions#コマンドと文面)。
 
 ## 対象の書き方
 
@@ -51,14 +53,11 @@
 - 同じ ID が個体指定とまとめ指定の両方に出てきたら、最初に出てきたときの指定で扱い、2 回目以降は捨てる。
   `healthy:0` が `RUNNING` のとき、`start healthy:0 healthy` は `healthy:0: ERROR (already RUNNING)` を出し、`start healthy healthy:0` は `healthy:0` の行を出さない。
   こうすると引数を左から 1 つずつ処理し、その場でプロセスを動かせる
-- 本家は `status workers` を `workers: ERROR (no such process)` で拒み、グループ全体を指すには `workers:*` と書かせる（実測）。
-  本家では `process_name` の書き方しだいで `name` そのものがプロセス名になりうるので、`:` の無い引数がプロセスかグループかを決められない。
-  taskmaster の ID は `numprocs: 1` でも `healthy:0` なので、`:` の無い引数は常に program を指す。`name:*` は受け付けない
+- ID は `numprocs: 1` でも `healthy:0` なので、`:` の無い引数は常に program を指す。本家の `name:*` は受け付けない（[本家と違えるところ](Differences-From-Supervisord)）
 
 ## 解析のエラー
 
 構文解析で見つかるエラーはシェルが表示し、その行は丸ごとループに送らない。
-`stop healthy workers:x` で `healthy` だけが止まると、打った人はどこまで実行されたかを確かめる手間を負う。
 
 ![構文解析のエラーと意味解析のエラーの扱いの違い](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell-commands/errors.svg)
 
@@ -73,11 +72,9 @@
 | `start all:0` | `"all:0": all does not take an index` |
 | 空行、空白だけの行 | 何も出さない |
 
-- 対象の誤りは、欠けている部分ごとに文面を分ける。`invalid target` の 1 種類にまとめると、打った人が `:` の前と後ろのどちらが悪いかを自分で見比べることになる
-- 対象は `%q` で引用符に入れて出す。`workers:` の末尾の `:` のように、文面の区切りと紛れる文字が見分けられる
+- 対象の誤りは、欠けている部分ごとに文面を分ける。対象は `%q` で引用符に入れて出す（理由は[判断の一覧](Design-Decisions#解析のエラーの出し方)）
 
 意味解析のエラー（名前が無い、index が範囲外）はループが対象ごとに返す。ほかの対象はそのまま処理する。
-本家も同じで、`status test nosuch` は `nosuch: ERROR (no such process)` を出したうえで `test` の行も出す（実測）。本家はエラーの行を表の前に出す。
 
 エラーの行は `<対象>: ERROR (<理由>)` の形にそろえる。`ERROR` は大文字で、目で探しやすい。理由の文面は次の 4 つに限る。
 
@@ -93,18 +90,7 @@
 `start` / `stop` / `restart` は、遷移を 1 つ進めた直後に応答を返す。`RUNNING` や `STOPPED` になるまで待たない。
 結果を確かめたいときは `status` を打つ。
 
-本家の supervisorctl は待つ。実測では、`start stubborn` は `startsecs` の 1 秒後に `stubborn: started` を返し、
-`stop stubborn` は `stopwaitsecs` の 5 秒後に `stubborn: stopped` を返した。即 `exit 1` する program の `start` は `FATAL` になるまで 2 秒待ち、`ERROR (spawn error)` を返した。
-
-![stop stubborn の応答を返す時点の比較](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/shell-commands/reply-timing.svg)
-
-taskmasterd が待たない理由は 2 つある。
-
-1 つ目は Ctrl-C の行き先。応答を待つ間、シェルは `Readline()` の外にいる。そこで押した Ctrl-C は端末ドライバが SIGINT に変え、taskmasterd 全体が shutdown する（[Ctrl-C とシグナル](Control-Shell#ctrl-c-とシグナル)）。
-`stubborn` の `stop` で 5 秒待たされ、待つのをやめるつもりで Ctrl-C を押すと、全 program が止まる。本家は supervisorctl だけが終わるので、待たせても失うものが少ない。
-
-2 つ目はループの構造。待つには、ループが `reply` を目的の状態になるまで持ち続け、遷移のたびに照合する必要がある。
-目的の状態に着かない場合（`start` した program を `reload` が消した、shutdown が始まった）にも、誰かが `reply` に答えなければシェルが取り残される。
+待たない理由と本家との比較は[判断の一覧](Design-Decisions#応答を待たない理由)。
 
 ## `status`
 
@@ -168,7 +154,7 @@ healthy:5: ERROR (no such process, numprocs is 2)
 
 - 行は引数の順に並ぶ。program 名の昇順に並べ直さない。`status oneshot healthy:1` は `oneshot:0` が先に出る
 - 列の幅は、その応答に出る行だけから決める。`status healthy` と `status workers:3 … stubborn` では `NAME` 列の幅が違う
-- エラーの行は、表の後ろに引数の順でまとめる。表の途中にエラーの行を挟むと、列のそろった行が分断されて読みにくい。kubectl も見つからなかった名前のエラーを表とは別に出す
+- エラーの行は、表の後ろに引数の順でまとめる（理由は[判断の一覧](Design-Decisions#応答の行)）
 - 引数がすべてエラーなら、見出し行と表を出さず、エラーの行だけを出す
 
 ```
@@ -190,7 +176,6 @@ nosuch: ERROR (no such program)
 | `STARTING` / `RUNNING` / `STOPPING` | 空 | |
 
 - `BACKOFF` から `stop` した `STOPPED` で、子が一度も終わっていない（起動が毎回 `exec` で失敗した）ときは、`INFO` も空になる
-- `BACKOFF` と `FATAL` には、本家の `Exited too quickly (process log may have details)` の代わりに終わり方を出す。`exit status 1` なのかシグナルで死んだのかが、ログを開かずに分かる
 - `UPTIME` の起点は `RUNNING` に入った時刻ではなく、`cmd.Start()` の直前の時刻。本家も fork の前に `laststart` を書く（`process.py` の `spawn`）。`RUNNING` に入った直後の `UPTIME` は `starttime` に等しい
 
 ### スナップショット（`process.Status`）
@@ -198,29 +183,9 @@ nosuch: ERROR (no such program)
 ループは `status` の要求を受けると、対象のプロセスごとに `process.Status` を作り、`process.Table(sts, time.Now())` で見出し行つきの行の列にして `reply` で返す。シェルは受け取った行をそのまま `rl.Stdout()` に書く。
 `Table` は `now` を引数に取る純関数なので、経過時間の書き方は `now` を固定したテーブルテストで確かめられる。
 
-| フィールド | 型 | 中身 |
-|---|---|---|
-| `ID` | `string` | `name:index` |
-| `State` | `State` | |
-| `Gen` | `uint64` | 何回目の起動か。表には出さない |
-| `Pid` | `int` | 直近に起動した子の pid。子が終わったあとも最後の値が残る。一度も起動していなければ 0 |
-| `Started` | `time.Time` | 直近に起動を試みた時刻（`cmd.Start()` の直前）。`UPTIME` の起点 |
-| `Stopped` | `time.Time` | 子が最後に終わった時刻。一度も終わっていなければゼロ値 |
-| `SpawnErr` | `string` | 直近の起動失敗の理由。起動するたびに空に戻す |
-
-これを作るために、`Process` は次のフィールドを持つ。どれも書くのはループだけ。
-
-| フィールド | 書く場所 |
-|---|---|
-| `started` | `Process.Start()`。`cmd.Start()` を呼ぶ直前 |
-| `stopped` | `evExited` を処理するとき。watcher goroutine が `wait()` から戻った直後に取った時刻（`evExited.when`）を入れるので、ループが混んでいても終了時刻がずれない |
-| `spawnErr` | `start()` が空に戻し、`Start()` が失敗したときはそのエラー文、`STARTING` 中に子が終わったときは終わり方を入れる |
-| `startAfterStop` | 起動の予約。立てた側の `by`（`shell` / `reload`）を入れ、空なら予約なし。`restart` と、`STOPPING` 中の `start` と、reload が立てる。`stop` と shutdown が外す |
-
-- `Pid` は `Process` の `proc` から取った値をそのまま入れる。`proc` は終了後も前の起動の値を指したままなので、`Table` が `State` を見て、`STARTING` / `RUNNING` / `STOPPING` のときだけ pid を出す。
-  終わった子の pid が `status` に出ると、その pid を `kill` して、OS が再利用した無関係のプロセスに当てうる
-- `reply` で渡すのは文字列の列で、ループの外へ出た時点でループと共有する部分は無い。Go の文字列は書き換えられないので、コピー用の関数が要らない
-- `Status` にはポインタ・スライス・map・channel・interface を入れない。`SpawnErr` を `error` ではなく `string` にするのはこのため。`error` は interface で、中身は `*os.PathError` のようなポインタになりうる
+フィールドは `internal/process/state.go` の `Status`。どのフィールドを `status` のどの列にどう出すかは、`internal/process/state_test.go` の `TestTable` と `TestStatus_cells` が固定している。
+`Status` を作るためのフィールド（`started` / `stopped` / `spawnErr` / `startAfterStop`）も、書くのはループだけ。
+`PID` を出す条件と、`Status` に入れない型は[不変条件](Invariants#イベントログと表示)にある。
 
 ### 時刻はモノトニック時計を持ったまま渡す
 
@@ -250,9 +215,7 @@ nosuch: ERROR (no such program)
 </details>
 
 - 予約は `startAfterStop`。`STOPPED` に入った時点で立っていれば、外してから `retries` を 0 に戻して起動する。shutdown が始まったら全プロセスの予約を外す
-- `STOPPING` 中の `start` を予約にするのは、`stop` の直後に `start` を打つと `stubborn` のような program では `stoptime` の間ずっと受け付けられないから。予約にしておけば打ち直さなくてよい
-- シェルからの起動で `retries` を 0 に戻すのは、`retries` が自動の再試行の連続失敗を数えるものだから。
-  戻さないと、`BACKOFF` で 3 回失敗したところを `stop` し、あとで `start` したとき、1 回目の失敗で `startretries: 3` を超えて `FATAL` になる
+- シェルからの起動では `retries` を 0 に戻す（理由は[判断の一覧](Design-Decisions#シェルからの起動で-retries-を-0-に戻す)）
 - シェルからの起動と停止には `by=shell` を付ける。予約による起動には予約を立てた側の `by` を付けるので、`restart` と `STOPPING` 中の `start` の予約による起動は `by=shell`（[イベントログ](Event-Log)）
 
 ### 応答の行
@@ -273,34 +236,21 @@ taskmaster> start oneshot
 oneshot: nothing to start
 ```
 
-| 結果 | 行 |
-|---|---|
-| 起動した | `<ID>: starting (pid <pid>, gen <gen>)` |
-| 起動がその場で失敗した | `<ID>: spawn failed (<理由>), now <STATE>` |
-| 停止シグナルを送った | `<ID>: stopping (<stopsignal>, SIGKILL in <stoptime>)` |
-| 停止シグナルを送り、予約を立てた（`restart`） | `<ID>: restarting (<stopsignal>, SIGKILL in <stoptime>)` |
-| `BACKOFF` から `STOPPED` にした | `<ID>: stopped` |
-| `STOPPING` 中に予約を立てた | `<ID>: will start after stop` |
-| `STOPPING` 中に予約を外した | `<ID>: restart cancelled` |
-| 何もしなかった（個体指定） | `<ID>: ERROR (already <STATE>)` |
-| 何もしなかった（まとめ指定） | 行を出さない |
-| まとめ指定で 1 プロセスも対象にならなかった | `<引数>: nothing to start` / `nothing to stop` |
+行の形は、`internal/controller/request_test.go` の `TestRequest_Start` / `TestRequest_Stop` / `TestRequest_Restart` / `TestRequest_Reservation` が全部の場合について固定している。
+何もしなかったプロセスは、個体指定なら `<ID>: ERROR (already <STATE>)` を出し、まとめ指定なら行を出さない。まとめ指定で 1 プロセスも対象にならなかった引数には `<引数>: nothing to <cmd>` を出す。
 
 - `restart` はどの状態のプロセスにも何かするので、`already <STATE>` と `nothing to restart` を出さない。`BACKOFF` からの `restart` は、その場で起動するので `starting` か `spawn failed` の行になる
 - 予約を外したときの行は、予約を立てたのが `restart` でも `STOPPING` 中の `start` でも `restart cancelled` になる
 
 - `spawn failed` の行が出るのは、`Process.Start()` がエラーを返したとき（実行ファイルが無い、権限が無い、`workingdir` が無い）。
   プロセスは `STARTING` を通って `BACKOFF` に入っているので、`<STATE>` は `BACKOFF`、`startretries: 0` なら `FATAL` になる。`<理由>` は `Process.Start()` のエラー文そのままで、`status` の `INFO` にも同じ文が出る（[`UPTIME` と `INFO`](#uptime-と-info)）
-- `spawn failed` に `ERROR` を付けないのは、要求は実行され、プロセスはこのあと自動の再試行に入るから。`ERROR` は要求を実行しなかったときだけに使い、理由を[解析のエラー](#解析のエラー)の 4 つに限る
+- `spawn failed` には `ERROR` を付けない。`ERROR` は要求を実行しなかったときだけに使い、理由を[解析のエラー](#解析のエラー)の 4 つに限る
 - `umask` を指定した program は、踏み台の exec が成功するので、実行ファイルが無くても `starting` を返す。踏み台が exec に失敗して `exit status 127` で終わり、`BACKOFF` に入るのはそのあと。
   起動後の失敗は応答に載らないので、`status` で見る（[応答を返す時点](#応答を返す時点)）
 - まとめ指定の引数に `nothing to <cmd>` を出すのは、その引数が展開したプロセスのどれにも行が出ず、どれも前の引数で扱われていなかったときだけ。
   `start healthy:0 healthy` で `healthy` のプロセスが `healthy:0` だけなら、`healthy:0` は前の引数で扱われているので `healthy: nothing to start` は出さない
 
-- まとめ指定で何もしなかったプロセスに行を出さないのは本家と同じ。実測では、`stop all` は `STOPPED` だった `stubborn` に触れず、止めた 2 つだけを `crash: stopped` `test: stopped` と出した。
-  本家の `rpcinterface.py` は `make_allfunc` に `isRunning` / `isNotRunning` を渡し、対象を先に絞っている
-- 個体指定でエラーにするのは、打った人がそのプロセスを名指ししているから。`start all` で動いているプロセスを毎回エラーとして並べると、本当のエラーが埋もれる
-- シグナルは名前で出す（`SIGTERM`）。イベントログは番号で書くが（`stopsignal=15`）、シェルの読み手に `kill -l` を引かせない。
+- シグナルは名前で出す（`SIGTERM`）。イベントログは番号で書く（`stopsignal=15`）。
   名前の表は、設定の `stopsignal` が受け付ける 7 つ（`TERM` `HUP` `INT` `QUIT` `KILL` `USR1` `USR2`）に、死因として出うる `SEGV` `ABRT` `BUS` `FPE` `ILL` `PIPE` `ALRM` を足したもので、表に無いものは `signal 31` と番号で出す
 
 ## `reload`
@@ -315,11 +265,12 @@ workers: changed
 ```
 
 - program 名の昇順に、変わった program を 1 行ずつ `added` / `changed` / `removed` / `resized` で出し、最後に変わらなかった program の数を出す。1 つも変わらなければ `no changes` だけ出す
-- `resized` は `numprocs` だけが変わった program で、行に前後の `numprocs` を出す。残る index のプロセスは再起動しないので、`changed` と語を分け、再起動したかどうかを応答で見分けられるようにする
+- `resized` は `numprocs` だけが変わった program で、行に前後の `numprocs` を出す。残る index のプロセスは再起動しない
 - 設定ファイルが読めない、検証に通らない、出力先を開けないときは `reload: ERROR (<エラー文>)` を出し、何も適用しない。`<エラー文>` は起動時の設定エラーと同じ文面（`taskmasterd.yaml: line 4: unknown field "cmdd"`）
 - 応答は差分を適用し始めた時点で返す。`changed` の program が止まって起動し直すのを待たない（[応答を返す時点](#応答を返す時点)）
 - どのプロセスを止め、どのプロセスを起動したかは応答に出さない。`status` か、イベントログの `by=reload` の行で見る
-- 本家の `update` と同じ形で、語は `available` / `changed` / `disappeared` から変えている。`available` は本家では「読んだが、まだ追加していない」を意味し、taskmaster の `reload` は読んだ時点で追加まで済ませるから
+- 本家の `update` と同じ形で、語は `available` / `changed` / `disappeared` から変えている
+- 行の形は `internal/controller/reload_test.go` の `TestReload_Lines` が固定している
 
 差分の分け方と、状態ごとに何をするかは[設定の再読み込み](Config-Reload)。
 
@@ -341,7 +292,6 @@ web:0/4101      ! retrying db connection
 - 戻るときに打った `q` は履歴に残さない
 
 対象はループが `status` と同じ規則で検証する。エラーがあれば、エラーの行を出して追従を始めない。
-追従を始めてから出したエラーの行は、ログの行に押し流されて読めなくなるから。
 
 ```
 taskmaster> logs web nosuch
@@ -349,7 +299,7 @@ nosuch: ERROR (no such program)
 taskmaster>
 ```
 
-対象に出力を破棄する program（`stdout:` か `stderr:` が空）が含まれていたら、追従を始める前に知らせる。何も出ないときに、子が何も書いていないのか、破棄しているのかを見分けられるようにするため。行は program ごとに 1 つ。
+対象に出力を破棄する program（`stdout:` か `stderr:` が空）が含まれていたら、追従を始める前に知らせる。行は program ごとに 1 つ。
 
 ```
 taskmaster> logs silent web
@@ -358,7 +308,7 @@ web:0/4101      | tick=12
 -- logs: silent web (q: back) --
 ```
 
-- `stdout:` だけが空なら `stdout is discarded`、`stderr:` だけが空なら `stderr is discarded` を出す
+- `stdout:` だけが空なら `stdout is discarded`、`stderr:` だけが空なら `stderr is discarded` を出す。行の形は `internal/controller/logs_test.go` の `TestRequest_Logs` が固定している
 - 追従している間に reload で `numprocs` が増えると、増えたプロセスの行も出る。対象は ID の一覧ではなく、program 名と index の照合で持つ
 - 追従している間に shutdown が始まると（別の端末からの `kill -TERM` など）、シェルは view への登録を外して終わる
 
@@ -369,15 +319,7 @@ web:0/4101      | tick=12
 
 readline の `ioloop()` は、キーの処理より先にこのフィルタを呼ぶ（[operation.go#L113-L121](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L113-L121)）。
 
-`Readline()` の中にいる理由は 3 つある。
-
-1 つ目は Ctrl-C。`Readline()` の間は端末が raw mode で `ISIG` が落ちているので、Ctrl-C は SIGINT にならず、1 バイトとして readline に届く（[Ctrl-C とシグナル](Control-Shell#ctrl-c-とシグナル)）。
-追従をやめるつもりで押した Ctrl-C で、taskmasterd 全体が shutdown することはない。
-
-2 つ目は描き直し。ログの行を `rl.Stdout()` に書くと、readline が案内の行を消してからログの行を書き、案内を描き直す。
-
-3 つ目は stdin。readline は端末を読む goroutine を持ち、`bufio.Reader` で先読みする（[terminal.go#L132](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L132)）。
-`Readline()` の外で自分で stdin を読むと、この goroutine が先に読んだバイトと取り合いになる。
+`Readline()` を抜けない理由は[判断の一覧](Design-Decisions#logs-の追従中も-readline-から出ない)。
 
 readline は 1 回の `Write` のたびに案内の行を描き直す。そのため、view の書く goroutine はたまった行をまとめて 1 回の `Write` で書く（[出力の多重化](Output-Multiplexing#登録)）。
 
@@ -428,25 +370,10 @@ logs [<target>...]
   Output written before logs is in the output files.
 ```
 
-- 一覧は 1 コマンド 1 行で、使い方と 1 行の説明を並べる。本家の `help` はコマンド名だけを段組みで並べ、使い方を見るには `help <topic>` をもう一度打たせる
+- 一覧は 1 コマンド 1 行で、使い方と 1 行の説明を並べる
 - `help <command>` の 1 行目は使い方で、`start: requires a target` のあとにも同じ行を出す
 - 一覧の順、使い方、説明は、ディスパッチ表の 1 エントリ（名前・引数の数・使い方・説明・詳細）から作る。補完器が対象を候補に出すかどうかと、引数の数の検査も同じ表から引く（[補完](Control-Shell#補完)）
 - `help foo` は `foo: unknown command (type "help")` を出す
-
-## 棄却した案
-
-| 案 | 採らない理由 |
-|---|---|
-| `start` / `stop` が `RUNNING` / `STOPPED` まで待つ（本家の動作） | 待つ間の Ctrl-C で taskmasterd 全体が shutdown する（[応答を返す時点](#応答を返す時点)） |
-| 起動の失敗を `ERROR (spawn error)` で返す（本家の文面） | 要求は実行されていて、プロセスは自動の再試行に入っている。`ERROR` の理由が 5 つになり、「要求を実行しなかった」という `ERROR` の意味がぼやける |
-| 重複した ID は、個体指定が 1 回でもあれば個体指定として扱う | 全引数を展開し終わるまでプロセスを動かせず、展開・実行・行の組み立ての 3 段に分かれる。効くのは同じプロセスを 1 回の要求で 2 通りに書いたときだけ |
-| program ごとの集計行（`workers  3/4 RUNNING`）を出す | `numprocs` のプロセスは ID 順で隣り合うので、行を数えれば分かる。集計行と各行の 2 か所に同じ事実が出る |
-| 本家の `name:*` を受け付ける | `name` だけで program 全体を指せる。同じものを 2 通りに書けると、補完の候補も 2 倍になる |
-| 状態に色を付ける | 端末でない出力先（`script` での記録、テストの比較）にエスケープシーケンスが混ざる |
-| `status` を JSON でも出す | 出力を読むのは人間だけ。機械が読む記録はイベントログが担う |
-| `logs` を全画面にする（k9s のログの画面のように、alternate screen でスクロールと検索を持つ） | TUI のライブラリが端末と stdin を握り、readline と取り合う。追従の間は readline を閉じて作り直すことになる。遡って読むのは端末のスクロールバックで足りる |
-| `logs` を Ctrl-C だけで止める（本家の `tail -f` と `fg`） | `Readline()` の外で追従すると、Ctrl-C は SIGINT になり、taskmasterd 全体が shutdown する。本家は supervisorctl だけが終わるので困らない |
-| `logs` の対象にエラーがあっても、正しい対象だけで追従する | エラーの行がログの行に押し流され、打った人は一部の対象が抜けていることに気づかない |
 
 ## 未決
 

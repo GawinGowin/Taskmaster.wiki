@@ -14,7 +14,7 @@ SIGHUP もシェルの `reload` も、ループの中の同じ関数 `reload(by)
 shutdown 中かどうかは、`reload(by)` を呼ぶ前に呼び出し元が判定し、shutdown 中なら `reload(by)` を呼ばない。
 SIGHUP は `evSignal` の分岐で判定し、shutdown 中なら `msg=signal signal=1 action=ignore reason=already_shutting_down` を、そうでなければ `msg=signal signal=1 action=reload` を書く。
 シェルの `reload` は要求を処理する側で判定し、shutdown 中なら `reload: ERROR (shutting down)` を返す。ログは書かない。shutdown 中の `start` / `restart` と同じ扱い。
-判定を `reload(by)` の中に置かないのは、shutdown 中の出力先が入口ごとに違い（SIGHUP はイベントログ、シェルは応答）、`reload(by)` の中で `by` によって分けることになるから。
+この判定を `reload(by)` の外に置く理由は[判断の一覧](Design-Decisions#shutdown-中かどうかを入口で判定する)。
 
 `reload(by)` は次の順に処理する。
 
@@ -34,7 +34,7 @@ SIGHUP は `evSignal` の分岐で判定し、shutdown 中なら `msg=signal sig
 </details>
 
 1〜3 のどこかで失敗したら、何も適用せずに `msg=reload` を ERROR で書き、シェルには `reload: ERROR (<エラー文>)` を返す。
-失敗しうる処理（読み込み、検証、出力先を開く）を適用より前に済ませるのは、適用の途中で失敗すると、一部の program だけが新しい設定になった状態が残るから。
+失敗しうる処理（読み込み、検証、出力先を開く）は、適用より前に済ませる（[不変条件](Invariants#設定の再読み込み)）。
 3 で開いた `Sink` は、失敗してもレジストリに残り、taskmasterd の終了時に閉じる（[出力の多重化](Output-Multiplexing#所有と寿命)）。
 
 - 設定ファイルのパスは reload で変えられない。`Controller` が `New` で受けたパスを持ち続ける
@@ -104,17 +104,15 @@ program を `groups` からすぐ外し、全プロセスに `stop(by=reload)` �
 
 </details>
 
-`byID` に `STOPPED` まで残すのは、子の `evExited` と `evStopTimeout` を `byID` で引くから。
-先に外すと、`stoptime` を過ぎても `SIGKILL` を送らず、`STOPPING → STOPPED` の行も書かれない。
+`STOPPED` まで `byID` に残すのは、子の `evExited` と `evStopTimeout` を `byID` で引くから（先に外したときに起きることは[不変条件](Invariants#設定の再読み込み)）。
 
 `byID` から外す場所は 2 つある。1 つは reload の中で、`stop()` を呼んだ直後に終端状態なら外す。`BACKOFF` は `stop()` で `STOPPED` になるので、`STOPPED` / `EXITED` / `FATAL` と同じくここで外れる。
 もう 1 つは `evExited` の `STOPPING → STOPPED` の遷移で、そのプロセスが消えた側なら外す。
 消えた側かどうかは、`STOPPED` に入った時点の `groups` で決める。`groups` にその program 名が無いか、あってもその `ProgramGroup` の `procs` にそのプロセスが無ければ、消えた側。
 removed で止めている途中の program を次の reload で足し直すと、そのプロセスは新しい `ProgramGroup` に入るので、`STOPPED` に入っても `byID` に残る。
-消した時点でプロセスに印を付ける方式にしないのは、足し直したときに印を外す処理が要るから。`groups` で見れば、足し直しの側で何もしなくて済む。
+消えた側かを `groups` で見分ける理由は[判断の一覧](Design-Decisions#消えたプロセスを-groups-で見分ける)。
 
 shutdown の完了判定（`isAllTerminal`）は `groups` ではなく `byID` を回す。
-`groups` を回すと、外した program のプロセスが `STOPPING` のまま shutdown が終わり、子が ppid=1 で残る。
 
 ### added / changed
 
@@ -148,6 +146,8 @@ removed で止めている途中の program を次の reload で足し直した�
 - changed で `numprocs` も減ったときは、新しい `numprocs` 以上の index を removed と同じ規則で止める
 - `ProgramGroup` は新しく作り、残る index の `Process` はポインタのまま移す
 
+`Process` の寿命は、その index が設定から消え、`STOPPED` に入るまで。changed のプロセスも作り直さない（理由は[判断の一覧](Design-Decisions#プロセスを作り直さない理由)）。
+
 ### resized
 
 `numprocs` を減らした分の index は removed と同じ規則で止め、増やした分の index は added と同じ規則で起動する。
@@ -164,17 +164,6 @@ resized は added / changed と同じく、新しい `numprocs` までの各 ind
 ### unchanged
 
 何もしない。spec も差し替えない。
-
-## プロセスを作り直さない理由
-
-changed のプロセスを作り直すと、新しい `Process` の `gen` は 0 から数え直しになる。
-古い `app:0`（gen 1）に停止シグナルを送った直後に新しい `app:0` を作って起動すると、新しいほうも gen 1 の `STARTING` になる。
-古い子が死んで届く `evExited{id: "app:0", gen: 1}` は新しいプロセスとの照合を通り、新しい子は生きているのに起動失敗として扱われる（[世代番号](Concurrency-Model#世代番号gen)）。
-
-`Process` を使い回せば、1 つの ID の `gen` は reload をまたいでも増え続ける。
-古い子の `evExited` は、`STOPPING` の間に同じ `gen` で届いて `STOPPED` への遷移になり、予約による起動で `gen` が 1 つ進む。
-
-`Process` の寿命は、その index が設定から消え、`STOPPED` に入るまで。
 
 ## 予約と `by`
 

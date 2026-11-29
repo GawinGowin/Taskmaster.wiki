@@ -17,11 +17,11 @@ taskmasterd が子プロセス 1 つをどう扱うか。状態は 7 つで、�
 | `EXITED` | `RUNNING` から死んだ。期待どおりかどうかは `exitcodes` 次第 | ○ |
 | `FATAL` | 起動失敗が続いたので諦めた | ○ |
 
-「終端」は shutdown の完了判定に使う（後述）。定義は [`state.go`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/process/state.go#L3-L21)。
+「終端」は shutdown の完了判定に使う（後述）。定義は `internal/process/state.go`。
 
 ## プロセスが死んだときの判断は 4 通り
 
-プロセスが死んだと分かったとき、そのときの状態で処理が変わる（[`Run()` の `evExited`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L91-L133)）。
+プロセスが死んだと分かったとき、そのときの状態で処理が変わる（`internal/controller/controller.go` の `Run()` の `evExited`）。
 
 ![プロセスが死んだときの状態ごとの判断と、そのあとの状態](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/process-lifecycle/death.svg)
 
@@ -35,7 +35,7 @@ taskmasterd が子プロセス 1 つをどう扱うか。状態は 7 つで、�
 
 </details>
 
-シグナルで死んだ場合は常に「期待しない終了」。終了コードとシグナルによる死の区別は `os.ProcessState` から取る（[`death` / `isExpected`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L372-L394)）。
+シグナルで死んだ場合は常に「期待しない終了」。終了コードとシグナルによる死の区別は `os.ProcessState` から取る（`internal/controller/controller.go` の `death` / `isExpected`）。
 
 > [!IMPORTANT]
 > **`startretries` は「起動に失敗した」回数であって「再起動した」回数ではない。**
@@ -53,7 +53,7 @@ taskmasterd が子プロセス 1 つをどう扱うか。状態は 7 つで、�
 `exec` 自体の失敗（実行ファイルが無い、権限が無い、`workingdir` が無い）も同じ経路を通る。`STARTING` に入ったあとで失敗した扱いになり、
 `FATAL` には直接移らない。
 
-500 ms という単位は暫定値（本家は 1 秒単位）。実装は [`startFailed`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L241-L267)。
+実装は `internal/controller/controller.go` の `startFailed`。本家との待ち時間の違いは[本家と違えるところ](Differences-From-Supervisord)。
 
 ## 停止は 3 段階
 
@@ -68,22 +68,20 @@ taskmasterd が子プロセス 1 つをどう扱うか。状態は 7 つで、�
 
 </details>
 
-グループ宛にするのは、`sh -c` 経由などで孫を持つプログラムでも、孫まで含めて止めるため。子は起動時に自分のプロセスグループのリーダーになっている
-（`Setpgid`）ので、`kill(-pid, sig)` がそのまま「その子のプロセスグループ全体」を指す。本家は `stopasgroup` / `killasgroup` で単体宛かグループ宛かを選べるが、
-taskmaster は常にグループ宛（設定項目を増やさない）。
+子は起動時に自分のプロセスグループのリーダーになっている（`Setpgid`）ので、`kill(-pid, sig)` がそのまま「その子のプロセスグループ全体」を指し、
+`sh -c` 経由などで持った孫まで届く。常にグループ宛にする理由は[本家と違えるところ](Differences-From-Supervisord)。
 
 ![停止シグナルと SIGKILL はプロセスグループ宛に送り、孫まで届く](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/process-lifecycle/process-group.svg)
 
 `stoptime` 内に死ねば `STOPPED`。過ぎれば `SIGKILL` を送り、死んだ時点で `STOPPED`。どちらも `EXITED` ではなく `STOPPED` になる。
 `BACKOFF` で待っているプロセスを止める場合はプロセスが存在しないので、再試行を取り消してそのまま `STOPPED` にする。
 
-実装は [`stop`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L269-L294) と
-[`sendSignal`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L305-L327)。
+実装は `internal/controller/controller.go` の `stop` と `sendSignal`。
 送れなかったときは `msg=signal_error` を書いて続ける（送り先がすでにいない `ESRCH` なら INFO、それ以外は ERROR）。
 
 ## shutdown（SIGINT / SIGTERM）
 
-taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る（[`Run()` の `evSignal`](https://github.com/GawinGowin/Taskmaster/blob/0afb70c/internal/controller/controller.go#L144-L173)）。
+taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る（`internal/controller/controller.go` の `Run()` の `evSignal`）。
 
 ![shutdown の 3 つの手順と、全プロセスが終端状態になるまで](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/process-lifecycle/shutdown.svg)
 
@@ -104,7 +102,7 @@ taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る�
 
 シェルの `start` / `stop` / `restart` と、設定の再読み込み（[reload](Config-Reload)）も、上の図の遷移だけを使う。新しい状態は増やさない。
 
-- シェルからの起動は、`retries` を 0 に戻してから `start()` を呼ぶ。`retries` は自動の再試行の連続失敗を数えるもので、手で起動し直したら数え直す
+- シェルからの起動は、`retries` を 0 に戻してから `start()` を呼ぶ（理由は[判断の一覧](Design-Decisions#シェルからの起動で-retries-を-0-に戻す)）
 - `restart` と、`STOPPING` 中の `start` と、設定が変わったプロセスへの reload は、プロセスに予約（`startAfterStop`）を立てる。`STOPPED` に入った時点で予約が立っていれば、外して起動する。`stop` と shutdown は予約を外す
 - 予約を見るのは `STOPPING → STOPPED` の遷移だけ。`STOPPED` へのもう 1 つの入り方である `BACKOFF → STOPPED` を通るのは shutdown と `stop` と `restart` と reload で、
   shutdown と `stop` と、設定から消えたプロセスへの reload は予約を外す。`restart` と、設定が変わったプロセスへの reload は、予約を経由せずにその場で起動する
@@ -115,18 +113,4 @@ taskmasterd 自身が `SIGINT` か `SIGTERM` を受けると shutdown に入る�
 ## 遷移のログ
 
 状態が変わるたびに、`-l` のファイルに `msg=transition` の行が 1 行出る。`gen=N` は何回目の起動か。
-属性の意味とレベルの付け方は[イベントログ](Event-Log)。
-
-```
-level=INFO  msg=transition id=healthy:0 from=STOPPED to=STARTING gen=1
-level=INFO  msg=transition id=healthy:0 from=STARTING to=RUNNING gen=1 pid=48215 starttime=3
-level=WARN  msg=transition id=crashloop:0 from=RUNNING to=EXITED gen=1 pid=48213 exitcode=42 expected=false
-level=INFO  msg=transition id=crashloop:0 from=EXITED to=STARTING gen=2
-level=WARN  msg=transition id=earlyexit:0 from=STARTING to=BACKOFF gen=1 pid=48214 exitcode=1 retries=1 startretries=2 delay=500ms
-level=ERROR msg=transition id=earlyexit:0 from=BACKOFF to=FATAL gen=3 retries=3 startretries=2
-level=INFO  msg=transition id=stubborn:0 from=RUNNING to=STOPPING gen=1 pid=48219 stopsignal=15 stoptime=5 by=shutdown
-level=WARN  msg=kill id=stubborn:0 gen=1 pid=48219 signal=9 stoptime=5
-level=INFO  msg=transition id=stubborn:0 from=STOPPING to=STOPPED gen=1 pid=48219 signal=9
-```
-
-（先頭の `time=` は省き、`level` の後ろは桁を揃えてある。pid は説明用。各 program の中身は[検証シナリオ](Test-Scenarios)）
+属性の意味とレベルの付け方と、起動から shutdown までの行の例は[イベントログ](Event-Log)。
