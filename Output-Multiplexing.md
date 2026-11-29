@@ -153,6 +153,24 @@ view は全部の `pump` から行を受け取るが、宛先は持たない。�
 
 登録ごとに channel と goroutine を分けるのは、宛先の 1 つが止まっても、ほかの宛先を巻き込まないため。書く goroutine を view 全体で 1 本にすると、止まった宛先への `Write` から戻らない間、ほかの宛先にも行が届かない。
 
+![出力の経路で、どこがどこを待ちうるか。長く待ちうるのは子から pump と、書く goroutine から宛先の両端だけで、間を channel の待たない送信で切っている。切らずに pump が宛先に直接書くと、宛先が止まったときに子まで止まる](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/output-multiplexing/waits.svg)
+
+<details>
+<summary>箇条書きで見る</summary>
+
+- 子プロセスは、パイプに 64 KiB（65536 バイト）たまると、pump が読むまで `write(2)` で待つ
+- pump は、ほかの pump と登録の操作が view の mutex を離すのを待つ。mutex の中では channel に送るだけなので短い
+- pump は channel を待たない。容量 1024 行が埋まっていたら、その行を捨てて dropped を 1 増やす
+- 書く goroutine は、channel に行が来るまで待つ。待つのはこの goroutine だけ
+- 書く goroutine は、宛先の `Write` から戻るまで待つ。端末が描画より速く出力を受けると長くなる
+- pump は、同じ宛先パスに書くほかの pump を待つ。ファイル層は 186.8 MB/s を処理できる
+- シェルの `Register` と、登録を外す関数が view の mutex を取る。書く goroutine はこの mutex を取らないので、宛先が止まっていても外せる
+- Controller のループと pump の間に、待つ関係は無い。pump はループを通らない
+- 長く待ちうるのは、子プロセスから pump と、書く goroutine から宛先の 2 か所だけで、その間を channel の待たない送信で切っている。宛先が止まっても、止まるのはその登録の書く goroutine までで、pump と子プロセスには届かない
+- channel で切らずに pump が宛先に直接書くと、宛先が止まったときに pump が `Write` から戻らず、パイプを読まなくなる。パイプに 64 KiB たまると、子プロセスが `write(2)` で止まる
+
+</details>
+
 整形も書く goroutine がする。プレフィックスの幅を登録ごとに持つので、view の mutex の中では整形できない。
 
 `ReadSlice` が返すスライスは `bufio.Reader` の内部のバッファを指していて、次の読み込みで上書きされる。channel に送る前にコピーする。
