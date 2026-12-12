@@ -1,7 +1,7 @@
 # 全体像
 
 taskmasterd は 1 つのプロセスで、設定ファイルに書いた子プロセスを起動して監視し、フォアグラウンドで制御シェル（`taskmaster>`）を出す。
-このページには、部品と流れの全体と、ページとコードを読む順を書く。課題文は [Home](Home)、使い方と設定項目は [README](https://github.com/GawinGowin/Taskmaster#readme) にある。
+このページには、部品と流れの全体と、ページとコードを読む順を書く。使い方と設定項目は [README](https://github.com/GawinGowin/Taskmaster#readme) にある。
 
 ## 部品と流れ
 
