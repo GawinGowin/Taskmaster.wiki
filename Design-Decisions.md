@@ -58,21 +58,34 @@ changed のプロセスを作り直すと、新しい `Process` の `gen` は 0 
 | `Run()`（`main` が `Run()` を呼び、シェルは別の goroutine。taskmasterd はこちら） | `main` が return するとプロセスごと消える | 送信・応答待ちで取り残されても実害は無い。`Readline()` の中で消えると端末が raw mode のまま残る |
 | シェル（シェルを `main` で実行し、`Run()` は別の goroutine） | `main` が return しない | [3 か所](Control-Shell#シェルがブロックする-3-か所とその解除)のどこでブロックしていても、taskmasterd が終わらない |
 
-- どちらの形でも `done` と `rl.Close()` は要る。前者は端末を raw mode から戻すため、後者はプロセスを終わらせるため
+- どちらの形でも、`done` と、`Readline()` を戻らせる手段（クローズ用 goroutine が stdin を閉じる）は要る。前者は端末を raw mode から戻すため、後者はプロセスを終わらせるため
 - 前者で raw mode が残るのは、`main` が return するとほかの goroutine の `defer` が実行されないから。シェルの中に `defer rl.Close()` を書いても、`Readline()` でブロックしたまま消えれば呼ばれない
-- `rl.Close()` をクローズ用 goroutine に任せても、前者には同じ問題がある。`main` が `Run()` の直後に return すると、クローズ用 goroutine が `rl.Close()` を呼ぶ前にプロセスが消えうる
+- `Readline()` を戻らせるのをクローズ用 goroutine に任せても、前者には同じ問題がある。`main` が `Run()` の直後に return すると、クローズ用 goroutine が stdin を閉じる前にプロセスが消えうる
 
 ### stdin を Shell が作って閉じる
 
-`NewShell` は `readline.NewCancelableStdin(os.Stdin)` を自分で作って `Config.Stdin` に渡し、`Shell.close()` はそれを閉じてから `rl.Close()` を呼ぶ（[`main` はシェルを join する](Control-Shell#main-はシェルを-join-する)）。
+`NewShell` は `readline.NewCancelableStdin(os.Stdin)` を自分で作って `Config.Stdin` に渡す。クローズ用 goroutine は `done` が閉じたらそれを閉じ、シェルの `defer` の `Shell.close()` はそれを閉じてから `rl.Close()` を呼ぶ（[`main` はシェルを join する](Control-Shell#main-はシェルを-join-する)）。
 
 - stdin を閉じるのは、端末を読む goroutine が stdin の `Read` で止まっていると、`rl.Close()` が戻らないから。
   `CancelableStdin.Close()` は内部の `stop` channel を閉じ、待っていた `Read` は `io.EOF` を返す（[std.go#L107-L133](https://github.com/chzyer/readline/blob/v1.5.1/std.go#L107-L133)）
 - 自分で作るのは、readline に作らせると参照が手元に残らないから。readline は `Config.Stdin` が nil なら `CancelableStdin` を作るが、すぐに `FillableStdin` で包んで `Config.Stdin` を置き換える（[readline.go#L100-L104](https://github.com/chzyer/readline/blob/v1.5.1/readline.go#L100-L104)）。
   `rl.Close()` が閉じるのは外側の `FillableStdin` だけ
+- クローズ用 goroutine で `rl.Close()` を呼ぶ案は採らない。`rl.Close()` の中の `Terminal.Close()` は `ExitRawMode()` で `RawMode.state` を読み、シェル goroutine の `Readline()` の `EnterRawMode()` は同じ `state` に書く。
+  readline v1.5.1 の `RawMode` には排他が無く（[utils.go#L264-L278](https://github.com/chzyer/readline/blob/v1.5.1/utils.go#L264-L278)）、2 つが並ぶと `go test -race` が報告した。
+  stdin を閉じるだけなら、`CancelableStdin.Close()` は atomic のフラグと channel の `close` だけなので、並行に呼んでよい
 - `rl.Close()` だけを呼び、戻らなければ放置する案は採らない。この案でも、`Readline()` の最中に SIGTERM で終わるときは、`main` がクローズ用 goroutine を待たないので終わる。
   `logs` の追従を `q` で抜けたあとに `quit` で終わるときは、シェル goroutine の `defer` の `rl.Close()` が止まり、`exited` が閉じないので `main` も return しない
 - 2026-12-19 に pty で試すと、stdin を閉じない版では `logs healthy` → `q` → `quit` のあと 8 秒待っても終わらず、閉じる版では 0.1 秒以内に終わった。追従中に SIGTERM を送ったときも 0.1 秒以内に終わった
+
+### シェルはどの出口からも quit を送る
+
+シェルが終わるときは、`done` が閉じていなければ `quit` を送る（[`main` はシェルを join する](Control-Shell#main-はシェルを-join-する)）。
+
+- readline v1.5.1 では、Ctrl-D と stdin が閉じたことを `Readline()` の戻り値で見分けられない。どちらも `io.EOF` になる。
+  プロンプトで stdin が閉じたときは、Ctrl-D と同じ扱いで `quit` になる。`logs` の追従中だけ扱いを変えると、同じ「stdin が閉じた」で、プロンプトにいたか追従中だったかによって動作が分かれる
+- シェル無しで監視を続ける案は採らない。どこでも続けるには、Ctrl-D でも `quit` にしないことになる。続けた taskmasterd を止めるには `kill -TERM` が要る
+- 2026-12-19 に pty で試すと、追従中に `quit` を送らない版では、端末を閉じても、パイプの stdin を読み切っても、4 秒待って taskmasterd は終わらなかった。送る版では、どちらも 0.1 秒以内に終わった
+- stdin が端末でないときに起動してすぐ終わる動作は、この判断では変わらない。シェルを無効にするフラグを設けるかは、[制御シェル](Control-Shell#終了)の未決に残している
 
 ### 解析で使わないもの
 

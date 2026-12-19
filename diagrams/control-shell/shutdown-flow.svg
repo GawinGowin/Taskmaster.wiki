@@ -50,7 +50,7 @@ text.mono,tspan.mono{font-family:var(--mono)}
 <text x="715" y="44" class="b c">シェル goroutine</text>
 
 <rect class="in" x="45" y="60" width="240" height="32" rx="16"/><text x="165" y="81" class="mono small c">kill -TERM / -INT</text>
-<rect class="in" x="595" y="60" width="240" height="32" rx="16"/><text x="715" y="81" class="small c">quit / Ctrl-D</text>
+<rect class="in" x="595" y="60" width="240" height="32" rx="16"/><text x="715" y="81" class="small c">quit / Ctrl-D / stdin が閉じた</text>
 
 <path class="a" marker-end="url(#h)" d="M165 92 V122"/>
 <text x="175" y="112" class="mono small">evSignal</text>
@@ -68,7 +68,7 @@ text.mono,tspan.mono{font-family:var(--mono)}
 
 <path class="a" marker-end="url(#h)" d="M285 278 H340"/>
 <rect class="box" x="340" y="258" width="200" height="40" rx="6"/>
-<text x="440" y="283" class="mono c">rl.Close()</text>
+<text x="440" y="283" class="c">stdin を閉じる</text>
 <path class="a" marker-end="url(#h)" d="M540 278 H595"/>
 
 <rect class="box" x="595" y="248" width="240" height="60" rx="6"/>

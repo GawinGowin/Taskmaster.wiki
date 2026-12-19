@@ -68,7 +68,7 @@ text.mono,tspan.mono{font-family:var(--mono)}
 <text x="365" y="306" class="b" text-anchor="middle">クローズ用 goroutine</text>
 <text x="365" y="324" class="small muted" text-anchor="middle">&lt;-done で待つ</text>
 <path class="a" marker-end="url(#h)" d="M270 310 H190"/>
-<text x="230" y="302" class="mono small" text-anchor="middle">rl.Close()</text>
+<text x="230" y="302" class="small" text-anchor="middle">stdin を閉じる</text>
 
 <path class="d" marker-end="url(#h)" d="M190 380 H660"/>
 <text x="432" y="372" text-anchor="middle"><tspan class="mono b">exited</tspan>　<tspan class="mono small">chan struct{}</tspan></text>
