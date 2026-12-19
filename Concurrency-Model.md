@@ -23,6 +23,7 @@ taskmasterd の中で goroutine がどう分かれ、状態をどう守ってい
 
 ループは `id`（`name:index`）から `Process` を引く表 `byID` を持つ。`Process` は自分の親（`ProgramGroup`）を知らない。
 reload で設定から消えたプロセスも、`STOPPED` に入るまで `byID` に残す。止まるまでの `evExited` と `evStopTimeout` を引くため（[設定の再読み込み](Config-Reload#removed)）。
+`STOPPED` に入って外したプロセスは捨てずに `retired` に移し、同じ `id` を足し直したらそこから戻す。
 
 ## 世代番号（gen）
 
@@ -50,7 +51,7 @@ case evStartTimeElapsed:
 `BACKOFF` を打ち切って `STOPPED` にしたときも同じで、残っている backoff のタイマーは状態が `BACKOFF` ではないので捨てられる。
 もう一度 `BACKOFF` に戻るには `start()` を通るしかなく、そこで `gen` が進むので、古いタイマーのイベントが新しい世代のものとして扱われることも無い。
 
-照合は `id` と `gen` の組で行うので、同じ `id` の `gen` が戻ると効かなくなる。reload で設定が変わったプロセスを、`Process` を作り直さずに spec だけ差し替えるのはこのため。作り直すと `gen` が 0 から数え直しになり、止めている途中の古い子の `evExited` が新しい子の世代と一致しうる（[判断の一覧](Design-Decisions#プロセスを作り直さない理由)）。
+照合は `id` と `gen` の組で行うので、同じ `id` の `gen` が戻ると効かなくなる。reload で設定が変わったプロセスを、`Process` を作り直さずに spec だけ差し替えるのはこのため。設定から消えて `byID` から外したプロセスも、捨てずに `retired` に残して使い回す。作り直すと `gen` が 0 から数え直しになり、止めている途中の古い子の `evExited` や、前の代が設定したタイマーのイベントが、新しい子の世代と一致しうる（[判断の一覧](Design-Decisions#プロセスを作り直さない理由)）。
 
 この照合が効くのは、イベントに載る `gen` がタイマーを設定した時点の値だから。タイマーのクロージャの中では `p` を読まない。
 `id` と `gen` は `AfterFunc` を呼ぶ前にループで取り、クロージャには値として渡す。クロージャはランタイムの goroutine で発火時に走るので、

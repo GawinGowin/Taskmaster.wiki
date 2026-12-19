@@ -225,6 +225,7 @@ controller: "internal/controller" {
     "-shutdown: bool"
     "-logger: *slog.Logger  // Run(logger) で受ける。書くのはこのループだけ"
     "-byID: map[string]*Process  // イベントの id から引く。reload で消えたプロセスも STOPPED まで残す"
+    "-retired: map[string]*Process  // byID から外したプロセス。同じ id を足し直したら byID に戻し、gen を続ける"
     "-sinks: map[string]*Sink  // キーは絶対パス。同じパスをここで 1 つにまとめる"
     "-view: *View  // 全体で 1 つ。New が作る"
     "+New(cfgPath, cfg)": "(*Controller, error) — 途中で失敗したら開いた Sink を閉じる"
@@ -247,6 +248,7 @@ controller: "internal/controller" {
     "-applySpec(p, prog, stdout, stderr)": "added / changed と resized で増えた index の 1 プロセス分。STARTING / RUNNING / BACKOFF なら stop() → SetSpec → 動いていたか新しい autostart が true なら、STOPPING は空のときだけ予約、ほかは retries を 0 に戻して start()"
     "-sendSignal(p, sig)": "kill(-pid, sig)。プロセスグループ宛。失敗したら msg=signal_error"
     "-to(lvl, p, next, attrs...)": "状態を書き換え、msg=transition を 1 行書く"
+    "-retire(p)": "byID から外して retired に移す"
     "-isAllTerminal()": "bool — byID を回す（reload で消えて止めている途中のプロセスも数える）"
   }
 
@@ -463,7 +465,7 @@ cmd.main -> 標準ライブラリ.Logger: "-l のファイルに TextHandler で
 }
 
 # --- 依存（点線）= 使うだけ。持っていない
-controller.Controller -> process.Process: "byID（イベントの id から引く。所有は ProgramGroup。reload で消えたプロセスは STOPPED まで byID だけが持つ）" {
+controller.Controller -> process.Process: "byID / retired（イベントの id から引く。所有は ProgramGroup。reload で消えたプロセスは STOPPED まで byID だけが、その後は足し直されるまで retired だけが持つ）" {
   style.stroke-dash: 3
 }
 controller.Controller -> イベント: "events chan event で受ける（状態を書き換えるのはこのループだけ）" {

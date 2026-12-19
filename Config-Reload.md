@@ -112,13 +112,16 @@ program を `groups` からすぐ外し、全プロセスに `stop(by=reload)` �
 removed で止めている途中の program を次の reload で足し直すと、そのプロセスは新しい `ProgramGroup` に入るので、`STOPPED` に入っても `byID` に残る。
 消えた側かを `groups` で見分ける理由は[判断の一覧](Design-Decisions#消えたプロセスを-groups-で見分ける)。
 
+外したプロセスは捨てずに `retired`（`byID` から外したプロセスを ID で引く表）に移す。同じ `name:index` を足し直したときの扱いは [added / changed](#added--changed)。
+
 shutdown の完了判定（`isAllTerminal`）は `groups` ではなく `byID` を回す。
 
 ### added / changed
 
 新しい `numprocs` までの各 index について、プロセスの spec を新しい設定に差し替える。
 `name:index` のプロセスがすでに `byID` にあれば、作らずにそれを使う。changed の program はすべてこれに当たる。
-removed で止めている途中の program を次の reload で足し直したときも、これに当たる。`byID` に無ければ `STOPPED` のプロセスを作る。
+removed で止めている途中の program を次の reload で足し直したときも、これに当たる。
+`byID` に無ければ `retired` から引いて `byID` に戻す。removed で `STOPPED` まで止めてから足し直した program が、これに当たる。`retired` にも無ければ `STOPPED` のプロセスを作る。
 
 ![added と changed の program のプロセスに対する、状態ごとの動作](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/config-reload/added-changed.svg)
 
@@ -137,7 +140,7 @@ removed で止めている途中の program を次の reload で足し直した�
 
 **動いていたプロセスは `autostart` によらず新しい spec で起動し直し、止まっていたプロセスは新しい `autostart` に従う。**
 動いていたプロセスとは `STARTING` / `RUNNING` / `BACKOFF` と、予約のある `STOPPING`。
-作ったばかりのプロセスは `STOPPED` なので、added は常に「止まっていた」側に入る。added と changed で規則を分けずに済む。
+作ったばかりのプロセスも `retired` から戻したプロセスも止まっているので、added は常に「止まっていた」側に入る。added と changed で規則を分けずに済む。
 
 - 停止シグナルは spec を差し替える前に送る。`stopsignal` と `stoptime` は、止める子を起動したときの値になる
 - `stop()` を呼ぶのは `STARTING` / `RUNNING` / `BACKOFF` だけにする。`stop()` は最初に予約を外すので、予約ありの `STOPPING` に呼ぶと、`shell` が立てた予約が `reload` で立て直されて `by` が変わる
@@ -146,7 +149,7 @@ removed で止めている途中の program を次の reload で足し直した�
 - changed で `numprocs` も減ったときは、新しい `numprocs` 以上の index を removed と同じ規則で止める
 - `ProgramGroup` は新しく作り、残る index の `Process` はポインタのまま移す
 
-`Process` の寿命は、その index が設定から消え、`STOPPED` に入るまで。changed のプロセスも作り直さない（理由は[判断の一覧](Design-Decisions#プロセスを作り直さない理由)）。
+`Process` は一度作ったら捨てない。index が設定から消えて `STOPPED` に入ると `byID` から `retired` に移り、足し直すと `byID` に戻る。changed のプロセスも作り直さない（理由は[判断の一覧](Design-Decisions#プロセスを作り直さない理由)）。
 
 ### resized
 
@@ -157,7 +160,7 @@ removed で止めている途中の program を次の reload で足し直した�
 
 ![resized の program で、index ごとに起きること](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/config-reload/resized.svg)
 
-resized は added / changed と同じく、新しい `numprocs` までの各 index を `byID` から引き（無ければ作り）、新しい `ProgramGroup` に入れる。
+resized は added / changed と同じく、新しい `numprocs` までの各 index を `byID` から引き（無ければ `retired` から引くか作り）、新しい `ProgramGroup` に入れる。
 違うのは、古い `numprocs` より小さい index に spec を差し替える規則を当てず、spec の差し替えだけをすること。
 `4 → 2` で止めている途中の `:2` を、続く reload の `2 → 4` で増やし直したときも、`:2` は `byID` から引かれて使い回される。
 

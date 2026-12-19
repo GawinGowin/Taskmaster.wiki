@@ -69,7 +69,7 @@ YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、そ�
 - 状態を書き換えるのは `Controller` のループ 1 本だけ。`State` を持つのは `Process` で、
   `ProgramGroup` の状態は表示用の導出値（`numprocs` で `app:0` が RUNNING、`app:1` が BACKOFF という組み合わせも正しい状態）
 - `Controller` はイベントの `id` から `Process` を引く表（`byID`）を持つ。`Process` は `ProgramGroup` への逆参照を持たない
-- reload で設定から消えたプロセスは、`ProgramGroup` から外れたあとも `STOPPED` に入るまで `byID` に残る。この間、そのプロセスを持つのは `byID` だけになる
+- reload で設定から消えたプロセスは、`ProgramGroup` から外れたあとも `STOPPED` に入るまで `byID` に残る。この間、そのプロセスを持つのは `byID` だけになる。`STOPPED` に入ると `byID` から `retired` に移り、足し直されるまで `retired` だけが持つ
 - `Controller` は `-c` のパスを持ち、reload のたびにそのパスから読み直す。reload は changed / resized / added の program の `ProgramGroup` を作り直し、残る index の `Process` をポインタのまま移す
 
 出力の層については次のとおり。

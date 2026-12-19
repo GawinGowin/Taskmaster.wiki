@@ -10,7 +10,7 @@ taskmasterd のコードを変えるときに守る規則と、破ったとき�
 
 | 規則 | 破ると | 守っているもの |
 |---|---|---|
-| 状態（`Process` の `state` / `gen` / `retries` / spec、`Controller` の `groups` / `byID` / `cfg`）を書き換えるのは `Controller.Run()` のループだけ | 同期なしの読み書きになり、data race になる | `-race`。`Process.SetState` / `NextGen` / `NextRetries` は公開メソッドで、呼んでよい関数はコメントで示すだけ |
+| 状態（`Process` の `state` / `gen` / `retries` / spec、`Controller` の `groups` / `byID` / `retired` / `cfg`）を書き換えるのは `Controller.Run()` のループだけ | 同期なしの読み書きになり、data race になる | `-race`。`Process.SetState` / `NextGen` / `NextRetries` は公開メソッドで、呼んでよい関数はコメントで示すだけ |
 | `gen` を進めるのは `start()` だけ | `stop()` で進めると、止めた子の `evExited` が世代違いとして捨てられ、`STOPPING` から抜けない | `TestRequest_RestartStartsNextGen` |
 | タイマーと watcher のイベントには、設定した時点の `id` と `gen` を値で載せる。タイマーのクロージャの中で `p` を読まない | 発火した時点の `gen` が載って照合を必ず通る。前の世代の backoff のタイマーが、新しい世代の `BACKOFF` を待たずに起動させる。`p.gen` を読むのも data race になる | `TestRequest_StopBackoffThenStart` |
 | イベントを受けたループは、`gen` と今の状態を照合し、合わなければ捨てる。タイマーは取り消さない | 前の世代のタイマーが新しい子を止める。`stop` したあとに届いた `starttime` のタイマーが、`STOPPING` を `RUNNING` にする | `TestRequest_StopWhileStarting` |
@@ -27,6 +27,7 @@ taskmasterd のコードを変えるときに守る規則と、破ったとき�
 | 失敗しうる処理（読み込み、検証、出力先を開く）を、差分の適用より前に終える | 一部の program だけが新しい設定になった状態が残る | `TestReload_BadConfigAppliesNothing` |
 | changed / resized の program と、止めている途中で足し直した program のプロセスは、`Process` を作り直さず spec を差し替える | `gen` が 0 から数え直しになり、古い子の `evExited` が新しい子の世代と一致する。生きている子を起動失敗として扱う | `TestReload_ReaddWhileStopping`、`TestReload_ChangedRestartsRunning` |
 | 設定から消えたプロセスは、`STOPPED` に入るまで `byID` に残す。shutdown の完了判定（`isAllTerminal`）は `groups` ではなく `byID` を回す | `stoptime` を過ぎても `SIGKILL` を送らない。`quit` で `Run()` が先に戻り、子が ppid=1 で残る | `TestReload_RemovedStopsBeforeForgetting` |
+| 設定から消えて `byID` から外したプロセスは捨てずに `retired` に残し、同じ `name:index` を足し直したらそれを `byID` に戻す | `gen` が 0 から数え直しになり、前の代が設定した `starttime` / `stoptime` / backoff のタイマーのイベントが新しい子の世代と一致する。新しい子が `starttime` を待たずに `RUNNING` になり、`stop` すると `stoptime` を待たずに `SIGKILL` を送られる | `TestReload_ReaddAfterStopped` |
 | 動いている子への停止シグナルは、spec を差し替える前に送る | 止める子に、新しい設定の `stopsignal` / `stoptime` を当てる | `TestReload_ChangedRestartsRunning` |
 | reload が `stop()` を呼ぶのは `STARTING` / `RUNNING` / `BACKOFF` だけにし、予約は空のときだけ立てる | シェルの `restart` が立てた予約が立て直され、起動の行の `by` が `shell` から `reload` に変わる | `TestReload_ChangedKeepsShellReservation` |
 
