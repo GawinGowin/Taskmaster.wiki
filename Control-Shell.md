@@ -18,7 +18,7 @@ taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンド�
 |---|---|
 | main | `Run()` のループを実行する。`Run()` から戻ったら、`<-exited` でシェル goroutine の終了を待ってから return する |
 | シェル（`Shell.Run`） | `Readline()` で入力を待ち、要求を `events` に送り、応答を待つ |
-| クローズ用 | `Shell.Run()` の冒頭で起動する。`<-done` で待ち、`done` が閉じたら `rl.Close()` を呼んで終了する |
+| クローズ用 | `Shell.Run()` の冒頭で起動する。`<-done` で待ち、`done` が閉じたら `Shell.close()`（stdin を閉じてから `rl.Close()`）を呼んで終了する |
 
 - クローズ用 goroutine が待つのは `done` だけで、`Controller` の状態は読まない
 - [並行モデル](Concurrency-Model)の watcher goroutine（プロセスごとに `cmd.Wait()` する）とは別物
@@ -85,13 +85,17 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
   シェルから終了するとき（`quit` / Ctrl-D）も、要求として `events` に送れば「shutdown → `Run()` から戻る → `done` を閉じる」の 1 本に合流するので、`Run()` の終了を監視する goroutine も要らない
 - `exited` が閉じていれば、端末は raw mode から戻っている。`Readline()` の中で呼ばれる `Operation.Runes()` は、`EnterRawMode()` の直後に `defer ExitRawMode()` を置いているから
   （[operation.go#L382-L383](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L382-L383)）。`Readline()` から戻った時点で raw mode は解けている
-- クローズ用 goroutine の `rl.Close()` は、端末から読んでいる最中に呼ぶと戻らない（`chzyer/readline` の issue 217「`(*Instance).Close()` hangs if there is a concurrent `(*Instance).ReadLine` call」。pty で再現）。
+- `rl.Close()` だけを呼ぶと、端末を読む goroutine が stdin の `Read` で止まっているときに戻らない（`chzyer/readline` の issue 217「`(*Instance).Close()` hangs if there is a concurrent `(*Instance).ReadLine` call」。pty で再現）。
   `Readline()` は戻るが、`rl.Close()` の中の `Terminal.Close()` が `wg.Wait()`（[terminal.go#L228](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L228)）で、端末を読む goroutine の終了を待ち続ける。
-  その goroutine は stdin の `Read` で止まっていて、次のキー入力まで戻らない。
-  readline は stdin を `CancelableStdin` の上から `FillableStdin` で包んでおり、`FillableStdin.Close()`（[std.go#L194-L197](https://github.com/chzyer/readline/blob/v1.5.1/std.go#L194-L197)）が中の `CancelableStdin` を閉じないから
-- そのため `main` はクローズ用 goroutine を待たない。待つのはシェル goroutine の `exited` だけ。クローズ用 goroutine は `rl.Close()` の中で止まったまま、プロセスの終了とともに消える。
-  pty の上で `configs/minimal.yaml` を動かし、SIGTERM を送ると 0.03 秒で終了コード 0 で終わった
-- `rl.Close()` はシェルの `defer` からも呼ばれるが、2 回目はすぐに戻る。`Terminal.Close()` は最初の呼び出しの冒頭で atomic のフラグを立てているので、1 回目が `wg.Wait()` で止まっていても、2 回目は何もせずに戻る。
+  readline は stdin を `CancelableStdin` の上から `FillableStdin` で包んでおり、`FillableStdin.Close()`（[std.go#L194-L197](https://github.com/chzyer/readline/blob/v1.5.1/std.go#L194-L197)）が中の `CancelableStdin` を閉じないので、止まった `Read` は次のキー入力まで戻らない
+- 端末を読む goroutine は、`Readline()` の外でも `Read` で止まっていることがある。Enter・Ctrl-C・Ctrl-D 以外のキーを読むと、次の `Readline()` を待たずに続けて次のキーを読む（[terminal.go#L198-L207](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L198-L207)）。
+  `logs` の追従を `q` で抜けると、それ以降この goroutine は `Readline()` より 1 回先に読む。そのため `quit` で終わるときも、シェルの `defer` の `rl.Close()` が戻らない
+- そこで `NewShell` は `CancelableStdin` を自分で作って readline に渡し、`Shell` に残す。readline に作らせると、包んだあとの `FillableStdin` しか手元に残らない（[readline.go#L100-L104](https://github.com/chzyer/readline/blob/v1.5.1/readline.go#L100-L104)）。
+  `Shell.close()` はこの `CancelableStdin` を閉じてから `rl.Close()` を呼ぶ。止まっていた `Read` が `io.EOF` で戻って端末を読む goroutine が終わるので、`rl.Close()` も戻る。
+  クローズ用 goroutine とシェルの `defer` は、どちらも `Shell.close()` を呼ぶ。
+  2026-12-19 に pty で試すと、stdin を閉じない版では `logs healthy` → `q` → `quit` のあと 8 秒待っても終わらず、閉じる版では 0.1 秒以内に終わった。追従中に SIGTERM を送ったときも 0.1 秒以内に終わった
+- `main` が待つのはシェル goroutine の `exited` だけで、クローズ用 goroutine は待たない
+- `Shell.close()` は 2 回呼ばれるが、2 回目はすぐに戻る。`CancelableStdin.Close()`（[std.go#L128-L133](https://github.com/chzyer/readline/blob/v1.5.1/std.go#L128-L133)）と `Terminal.Close()` は、最初の呼び出しの冒頭で atomic のフラグを立て、2 回目は何もしない。
   `Operation.Close()` は `select` の `default` でブロックせず、`FillableStdin.Close()` が閉じる `io.Pipe` は 2 回閉じてもよい
 - 未決: `Readline()` が `io.EOF` でも `ErrInterrupt` でもないエラーを返したとき、シェルは `quit` を送らずに終了しうる。
   そのままだと `Run()` はシェルの無いまま動き続け、`main` も `exited` を待つところまで進まない。どの出口からも `quit` を送るか、シェル無しで続けてよいとするか
@@ -137,11 +141,11 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
 
 - `rl.Close()` はブロックしている `Readline()` を戻らせる。
   `Operation.Close()` が内部の error channel に `io.EOF` を入れ（[operation.go#L438-L442](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L438-L442)）、
-  待っていた `Readline()` がそれを返す。stdin の読み込みは止まらないが、`Readline()` は error channel を見て戻る（`rl.Close()` 自体は戻らない。[`main` はシェルを join する](#main-はシェルを-join-する)）
+  待っていた `Readline()` がそれを返す。`Shell.close()` が先に stdin を閉じるので、端末を読む goroutine も終わり、`rl.Close()` 自体も戻る（[`main` はシェルを join する](#main-はシェルを-join-する)）
 - この `io.EOF` は Ctrl-D のときと同じ値だが、区別しなくてよい。EOF の分岐が `quit` 要求を送ろうとしても、`done` が閉じているので送らずに終了する
 - 「どの経路で終了しても端末を raw mode のまま残さない」は、`Readline()` が戻るときの `defer ExitRawMode()`（上の `Operation.Runes()`）だけで守る。
   ブロックしたままの `Readline()` は `rl.Close()` で戻らせ、`main` は `exited` を待つので、`defer` が実行される前にプロセスが消えることは無い。
-  `Terminal.Close()` も最後に `ExitRawMode()` を呼ぶ（[terminal.go#L220-L230](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L220-L230)）が、端末を読んでいる最中の `rl.Close()` は `wg.Wait()` で止まるので、そこまで進まない
+  `Terminal.Close()` も最後に `ExitRawMode()` を呼ぶ（[terminal.go#L220-L230](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L220-L230)）。`Shell.close()` が先に stdin を閉じるので、`wg.Wait()` を抜けてここまで進む
 - `rl.Close()` が、シェル goroutine が `Readline()` を始めた直後（`EnterRawMode()` から `KickRead()` までの間）に呼ばれると、端末を読む goroutine がまだ読み始めていないので `wg.Wait()` がすぐ戻る。
   このとき `Terminal.Close()` の `ExitRawMode()` と `Readline()` の `EnterRawMode()` が `RawMode.state` を同期なしで読み書きし、`go test -race` が報告する（3 回に 1 回）。
   どちらの順で実行されても、最後に `Readline()` の `defer` が raw mode を戻すので、端末は元に戻る。

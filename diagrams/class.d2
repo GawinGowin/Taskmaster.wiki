@@ -141,7 +141,7 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     shape: class
 
     "-envSlice(m)": "[]string — os.Environ() に足す"
-    "-formatLine(src, line, width)": "[]byte — name:index/pid と区切り（| か !）を付け、width まで空白で埋める。改行で終わらない塊には ↵ を付ける"
+    "-formatLine(src, line, width)": "([]byte, int) — name:index/pid と区切り（| か !）を付け、width まで空白で埋める。改行で終わらない塊には ↵ を付ける。プレフィックスが width より長ければ広げた幅を返す"
   }
 
   State: "State «enumeration»" {
@@ -161,23 +161,22 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
   View: "View — ビュー層。登録した宛先にだけプレフィックス付きで出す" {
     shape: class
 
-    "-mu: sync.Mutex  // regs と、各登録の channel への送信を守る"
-    "-regs: map[int]*registration  // 登録の一覧。logs の追従と attach の接続ごとに 1 つ"
-    "-next: int  // 次の登録の番号"
+    "-mu: sync.Mutex  // reg と、各登録の channel への送信を守る"
+    "-reg: map[int]*registration  // 登録の一覧。logs の追従と attach の接続ごとに 1 つ"
+    "-ids: int  // 次の登録の番号"
     "+NewView()": "*View"
-    "+Write(src, line)": "対象に合う登録の channel に行のコピーを送る。送れなければその行を捨てて dropped を増やす。ブロックしない。nil の View には何もしない"
-    "+Register(match, dst)": "cancel func() — 登録して、宛先に書く goroutine を起動する。cancel は登録を外して channel を閉じる"
+    "+Write(src, line)": "対象に合う登録の channel に行のコピーを送る。送れなければその行を捨てて dropped を増やす。ブロックしない。view が nil なら pump は呼ばない"
+    "+Register(filter, w)": "closeFn func() — 登録して、宛先に書く goroutine を起動する。closeFn は登録を外して channel を閉じる"
   }
 
   registration: "registration — 1 つの宛先への追従" {
     shape: class
 
-    "-match: func(Source) bool  // name と index の照合。ID の一覧ではないので、reload で増えた index も合う"
-    "-lines: chan viewLine  // 容量 1024 行"
+    "-filter: func(Source) bool  // name と index の照合。ID の一覧ではないので、reload で増えた index も合う"
+    "-e: chan entry  // 容量 1024 行"
     "-dropped: atomic.Int64  // 捨てた行の数"
-    "-dst: io.Writer  // シェルは rl.Stdout()"
-    "-width: int  // それまでに見た最長のプレフィックス。広げるだけで縮めない"
-    "-run()": "lines を読み、たまった行を整形して 1 回の Write で書く。書く前に dropped を Swap(0) し、0 でなければ [... N lines dropped] を 1 行出す。channel が閉じたら終わる"
+    "-w: io.Writer  // シェルは rl.Stdout()"
+    "-run()": "e を読み、たまった行を formatLine で整形して 1 回の Write で書く。整形の幅（それまでに見た最長のプレフィックス。広げるだけで縮めない）は run のローカル変数で持つ。書く前に dropped を Swap(0) し、0 でなければ [... N lines dropped] を 1 行出す。channel が閉じたら終わる"
   }
 
   Source: "Source — 行の出どころ" {
@@ -499,7 +498,7 @@ controller.Controller -> 記録.Status: "status の要求で作り、Table で�
 process.pump -> process.View: "Write(src, line)（整形は登録ごとの goroutine がする）" {
   style.stroke-dash: 3
 }
-process.View -> process.registration: "regs 0..*（寿命: logs の追従の間。cancel で外す）" {
+process.View -> process.registration: "reg 0..*（寿命: logs の追従の間。closeFn で外す）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: true
 }
@@ -507,6 +506,6 @@ process.Process -> process.View: "view（Controller から借りる）" {
   source-arrowhead.shape: diamond
   source-arrowhead.style.filled: false
 }
-process.registration -> process.Source: "match で照合する" {
+process.registration -> process.Source: "filter で照合する" {
   style.stroke-dash: 3
 }

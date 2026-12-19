@@ -52,7 +52,8 @@ taskmasterd のコードを変えるときに守る規則と、破ったとき�
 |---|---|---|
 | ループは `evRequest` の `reply` に 1 回だけ送る。`reply` が nil なら送らない | 応答が無ければシェルが待ち続ける。nil の channel に送るとループが止まる | `TestRequest_EveryCommandReplies`、`TestRequest_NilReply` |
 | シェルは `events` への送信と `reply` の受信で、`done` も一緒に待つ | `Run()` から戻ったあと、シェルが取り残される | `TestShell_DoneWhileSending`、`TestShell_DoneWhileWaitingReply` |
-| `done` が閉じたら、クローズ用 goroutine が `rl.Close()` を呼んで `Readline()` を戻らせる。`main` は `Run()` のあと `exited` を待ち、クローズ用 goroutine は待たない | `Readline()` の中でプロセスが消え、端末が raw mode のまま残る。クローズ用 goroutine を待つと、`rl.Close()` が次のキー入力まで戻らず、taskmasterd が終わらない | `TestShell_DoneWhileReading` |
+| `done` が閉じたら、クローズ用 goroutine が `Shell.close()` を呼んで `Readline()` を戻らせる。`main` は `Run()` のあと `exited` を待つ | `Readline()` の中でプロセスが消え、端末が raw mode のまま残る | `TestShell_DoneWhileReading` |
+| `Shell.close()` は、`NewShell` が readline に渡した `CancelableStdin` を閉じてから `rl.Close()` を呼ぶ | 端末を読む goroutine が stdin の `Read` で止まっていると、`rl.Close()` が次のキー入力まで戻らない。`logs` の追従を `q` で抜けたあとの `quit` で、taskmasterd が終わらなくなる | なし |
 | 対象の形の検査（`checkTarget`）は、シェルとループの両方で行う | シェル以外から届いた要求の不正な対象を、ループがそのまま処理する | `TestCheckTarget`、`TestRequest_BadTarget` |
 | 補完器は `Controller` のフィールドを読まず、ループが `atomic.Pointer` で公開した一覧を読む。公開した一覧は書き換えず、新しい一覧に差し替える | reload と Tab が重なると data race になる | `-race`、`TestReload_Names` |
 | readline の `CaptureExitSignal()` を呼ばない | 同じシグナルを受ける channel が 2 つになり、readline も自分で `Close()` を呼ぶ | なし |

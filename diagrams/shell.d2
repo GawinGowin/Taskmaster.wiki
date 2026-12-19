@@ -44,7 +44,7 @@ shell: "シェル goroutine（Shell.Run）\n入力を待ち、要求を送り、
   table -> rl: "補完の木"
 }
 
-watch: "クローズ用 goroutine\nShell.Run() の冒頭で起動する\n\n<-done で待ち\ndone が閉じたら rl.Close() を呼んで終了する\n（ほかには何もしない）" {
+watch: "クローズ用 goroutine\nShell.Run() の冒頭で起動する\n\n<-done で待ち\ndone が閉じたら Shell.close() を呼んで終了する\n（stdin を閉じてから rl.Close()）\n（ほかには何もしない）" {
   class: goroutine-box
 }
 
@@ -93,7 +93,7 @@ main.loop -> shell.syntax: "reply ← 応答の行（[]string）\nシェル側�
 # --- 終了
 main.loop -> done: "close"
 done -> watch: "<-done"
-watch -> shell.rl: "rl.Close()\nselect の外でブロックしている Readline() を戻らせる\nio.EOF が返り、raw mode が解ける\n（rl.Close() 自体は wg.Wait() で止まったまま。readline の issue 217）"
+watch -> shell.rl: "Shell.close()\nstdin を閉じてから rl.Close()\nselect の外でブロックしている Readline() を戻らせる\nio.EOF が返り、raw mode が解ける"
 shell -> exited: "close"
 exited -> main.join: "<-exited"
 
