@@ -90,10 +90,9 @@ Run() ──close(done)──▶ クローズ用 goroutine ──rl.Close()─�
   readline は stdin を `CancelableStdin` の上から `FillableStdin` で包んでおり、`FillableStdin.Close()`（[std.go#L194-L197](https://github.com/chzyer/readline/blob/v1.5.1/std.go#L194-L197)）が中の `CancelableStdin` を閉じないので、止まった `Read` は次のキー入力まで戻らない
 - 端末を読む goroutine は、`Readline()` の外でも `Read` で止まっていることがある。Enter・Ctrl-C・Ctrl-D 以外のキーを読むと、次の `Readline()` を待たずに続けて次のキーを読む（[terminal.go#L198-L207](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L198-L207)）。
   `logs` の追従を `q` で抜けると、それ以降この goroutine は `Readline()` より 1 回先に読む。そのため `quit` で終わるときも、シェルの `defer` の `rl.Close()` が戻らない
-- そこで `NewShell` は `CancelableStdin` を自分で作って readline に渡し、`Shell` に残す。readline に作らせると、包んだあとの `FillableStdin` しか手元に残らない（[readline.go#L100-L104](https://github.com/chzyer/readline/blob/v1.5.1/readline.go#L100-L104)）。
+- `NewShell` は `CancelableStdin` を自分で作って readline に渡し、`Shell` に残す（理由は[判断の一覧](Design-Decisions#stdin-を-shell-が作って閉じる)）。
   `Shell.close()` はこの `CancelableStdin` を閉じてから `rl.Close()` を呼ぶ。止まっていた `Read` が `io.EOF` で戻って端末を読む goroutine が終わるので、`rl.Close()` も戻る。
-  クローズ用 goroutine とシェルの `defer` は、どちらも `Shell.close()` を呼ぶ。
-  2026-12-19 に pty で試すと、stdin を閉じない版では `logs healthy` → `q` → `quit` のあと 8 秒待っても終わらず、閉じる版では 0.1 秒以内に終わった。追従中に SIGTERM を送ったときも 0.1 秒以内に終わった
+  クローズ用 goroutine とシェルの `defer` は、どちらも `Shell.close()` を呼ぶ
 - `main` が待つのはシェル goroutine の `exited` だけで、クローズ用 goroutine は待たない
 - `Shell.close()` は 2 回呼ばれるが、2 回目はすぐに戻る。`CancelableStdin.Close()`（[std.go#L128-L133](https://github.com/chzyer/readline/blob/v1.5.1/std.go#L128-L133)）と `Terminal.Close()` は、最初の呼び出しの冒頭で atomic のフラグを立て、2 回目は何もしない。
   `Operation.Close()` は `select` の `default` でブロックせず、`FillableStdin.Close()` が閉じる `io.Pipe` は 2 回閉じてもよい
@@ -244,4 +243,6 @@ taskmaster> start db               ← 空白を足す
 
 ```sh
 d2 --theme 0 --dark-theme 200 --pad 20 diagrams/shell.d2 diagrams/shell.svg
+# 外側の <svg> に width / height を足す。無いと、SVG を単独で開いたときに窓の幅に縮んで表示され、拡大できない
+sed -i -E '1s/(viewBox="0 0 ([0-9]+) ([0-9]+)")>/\1 width="\2" height="\3">/' diagrams/shell.svg
 ```

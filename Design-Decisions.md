@@ -62,6 +62,18 @@ changed のプロセスを作り直すと、新しい `Process` の `gen` は 0 
 - 前者で raw mode が残るのは、`main` が return するとほかの goroutine の `defer` が実行されないから。シェルの中に `defer rl.Close()` を書いても、`Readline()` でブロックしたまま消えれば呼ばれない
 - `rl.Close()` をクローズ用 goroutine に任せても、前者には同じ問題がある。`main` が `Run()` の直後に return すると、クローズ用 goroutine が `rl.Close()` を呼ぶ前にプロセスが消えうる
 
+### stdin を Shell が作って閉じる
+
+`NewShell` は `readline.NewCancelableStdin(os.Stdin)` を自分で作って `Config.Stdin` に渡し、`Shell.close()` はそれを閉じてから `rl.Close()` を呼ぶ（[`main` はシェルを join する](Control-Shell#main-はシェルを-join-する)）。
+
+- stdin を閉じるのは、端末を読む goroutine が stdin の `Read` で止まっていると、`rl.Close()` が戻らないから。
+  `CancelableStdin.Close()` は内部の `stop` channel を閉じ、待っていた `Read` は `io.EOF` を返す（[std.go#L107-L133](https://github.com/chzyer/readline/blob/v1.5.1/std.go#L107-L133)）
+- 自分で作るのは、readline に作らせると参照が手元に残らないから。readline は `Config.Stdin` が nil なら `CancelableStdin` を作るが、すぐに `FillableStdin` で包んで `Config.Stdin` を置き換える（[readline.go#L100-L104](https://github.com/chzyer/readline/blob/v1.5.1/readline.go#L100-L104)）。
+  `rl.Close()` が閉じるのは外側の `FillableStdin` だけ
+- `rl.Close()` だけを呼び、戻らなければ放置する案は採らない。この案でも、`Readline()` の最中に SIGTERM で終わるときは、`main` がクローズ用 goroutine を待たないので終わる。
+  `logs` の追従を `q` で抜けたあとに `quit` で終わるときは、シェル goroutine の `defer` の `rl.Close()` が止まり、`exited` が閉じないので `main` も return しない
+- 2026-12-19 に pty で試すと、stdin を閉じない版では `logs healthy` → `q` → `quit` のあと 8 秒待っても終わらず、閉じる版では 0.1 秒以内に終わった。追従中に SIGTERM を送ったときも 0.1 秒以内に終わった
+
 ### 解析で使わないもの
 
 - 引用符は解釈しない。引数に空白が入ることは無いから。
