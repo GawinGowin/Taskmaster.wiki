@@ -65,7 +65,7 @@ SIGHUP は `evSignal` の分岐で判定し、shutdown 中なら `msg=signal sig
 名前だけを変えた program は、旧名が removed、新名が added になる。`cmd` を書き換えても、名前が同じなら changed になる。
 
 `config.Program` の値を `reflect.DeepEqual` で比べる。
-`cmd` / `workingdir` / `stdout` / `stderr` の `${VAR}` はパースの時点で展開済みなので、展開後の値で比べることになる。
+`cmd` / `workingdir` / `stdout` / `stderr` / `env` の値の `${VAR}` はパースの時点で展開済みなので、展開後の値で比べることになる。
 resized かどうかは、両方の `Numprocs` を 0 にしたコピーを比べて判定する。
 
 `DeepEqual` が「違う」と判定するが、意味は同じ書き方が 3 つある。どれもパースの時点でそろえ、比較の側では特別扱いしない。

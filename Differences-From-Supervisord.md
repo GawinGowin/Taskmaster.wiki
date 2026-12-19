@@ -14,7 +14,7 @@
 | 設定が変わった program（`update` / `reload`） | group を止めて消し、追加し直す。起動するのは `autostart=true` のプロセスだけ。止まるまで待ってから応答を返す | 動いていたプロセスは新しい設定で起動し直し、止まっていたプロセスは `autostart` に従う。`Process` は作り直さない。止まるのを待たずに応答を返す | 手で `start` した `autostart: false` の program が、設定を直しただけで止まったままにならない。`Process` を作り直さないのは `gen` を数え直さないため（[判断の一覧](Design-Decisions#プロセスを作り直さない理由)） |
 | `numprocs` だけが変わった program | 設定が変わった program と同じ扱い。group 全体を止めて起動し直す | 増やした index を起動し、減らした index を止める。残る index には触らない | 課題文の「変更されていないプロセスを再起動してはいけない」を、program 単位ではなくプロセス単位で守る |
 | 設定の形式 | INI | YAML（1 ファイル 1 ドキュメント。未知のキーはエラー） | 課題は形式を任せている。付録の例が YAML |
-| 変数の展開 | `%(ENV_X)s`、`%(here)s` など | `${VAR}`（リテラルの `$` は `$$`）。展開するのは `cmd` / `workingdir` / `stdout` / `stderr` だけで、未定義なら起動前にエラー | YAML の中で `%(...)s` は読みにくい。未定義を黙って空文字にすると `${LOGDIR}/x.log` が `/x.log` になる事故が起きる |
+| 変数の展開 | `%(ENV_X)s`、`%(here)s` など | `${VAR}`（リテラルの `$` は `$$`）。展開するのは `cmd` / `workingdir` / `stdout` / `stderr` / `env` の値で、未定義なら起動前にエラー | YAML の中で `%(...)s` は読みにくい。未定義を黙って空文字にすると `${LOGDIR}/x.log` が `/x.log` になる事故が起きる |
 | プロセスの本数 | デーモン `supervisord` + クライアント `supervisorctl` の 2 本 | 1 本。フォアグラウンドで動き、自分で制御シェルを持つ | 課題が「デーモンである必要はない」と明示。2 本に分けるのはボーナス |
 | 停止シグナルの宛先 | `stopasgroup` / `killasgroup` で単体宛かグループ宛かを選べる（既定は単体宛） | 常にプロセスグループ宛 | `sh -c` 経由の孫を確実に止める。設定項目は増やさない |
 | backoff の待ち時間 | 1 秒単位で線形（1, 2, 3 秒…） | 500 ms 単位で線形（0.5, 1, 1.5 秒…） | 線形であることは揃えた。単位は暫定 |
@@ -43,6 +43,7 @@
 - 状態機械の 7 状態とその名前（`STOPPED` / `STARTING` / `RUNNING` / `BACKOFF` / `STOPPING` / `EXITED` / `FATAL`）。`UNKNOWN` だけ持たない
 - `startretries` は、再起動回数ではなく起動失敗の連続回数を表す。`RUNNING` に入れば 0 に戻り、`FATAL` になるのは `starttime` を満たせずに失敗し続けたときだけ。上限を超えるときも、一度 `BACKOFF` に入ってから `FATAL` になる
 - 停止は 3 段階（`stopsignal` → `stoptime` 待つ → `SIGKILL`）
+- `env`（本家は `environment`）の値で参照できるのは、`taskmasterd`（本家は `supervisord`）自身の環境変数だけ。同じ `env` に書いたほかのキーは参照できず、`TM_A: x` と `TM_B: "${TM_A}"` を並べても `TM_B` は `taskmasterd` の `TM_A` の値になる。同じ `env` の中を参照させると、展開の順番と循環参照の扱いを決めなければならなくなる
 - `autorestart` の既定は `unexpected`、`exitcodes` の既定は `0`。ほかの既定値（`starttime: 1` / `startretries: 3` / `stopsignal: TERM` / `stoptime: 10`）も本家と同じ
 - 監視対象はデーモン化してはいけない。どちらも `fork` + `exec` した直接の子の pid を持ち、それで生死を判定する。対象が自分で fork して親が終了すると「起動直後に終了した」と誤認し、実際のプロセスは管理されないまま残る
 

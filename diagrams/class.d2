@@ -43,7 +43,7 @@ config: "internal/config — 設定を読んで検証する" {
     +Stoptime: int
     +Stdout: EnvString
     +Stderr: EnvString
-    +Env: "map[string]string"
+    +Env: "map[string]EnvString"
     "+UnmarshalYAML(n)": "error — 既定値・未知キー・数値の検証。空の env は nil にそろえる"
   }
 
@@ -406,7 +406,7 @@ config.Config -> config.Program: "Programs（program 名 → 設定）" {
   source-arrowhead.shape: diamond
 }
 config.Program -> config.Command: Cmd
-config.Program -> config.EnvString: "Workingdir / Stdout / Stderr"
+config.Program -> config.EnvString: "Workingdir / Stdout / Stderr / Env の値"
 config.Program -> config.ExitCodes: Exitcodes
 config.Program -> config.Stopsignal: Stopsignal
 config.Program -> config.Autorestart: Autorestart

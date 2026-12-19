@@ -22,7 +22,7 @@ YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、そ�
 - `Load` / `LoadFrom` が設定の唯一の入口。デコーダの設定（未知キーの検出）も、複数ドキュメントの拒否も、program 名の検証もここを通る
 - `Diff` は 2 つの設定を program ごとに比べ、`Change`（program 名、added / removed / resized / changed / unchanged、前後の `numprocs`）の列を program 名の昇順で返す純関数。比較は `reflect.DeepEqual` で、意味が同じで値が違う書き方（`exitcodes` の並び、空の `env`、値なしの `exitcodes`）は `UnmarshalYAML` がそろえておく（[設定の再読み込み](Config-Reload#差分の分け方)）
 - `Command` は `cmd` の文字列形式とリスト形式の両方を受け付ける。文字列は「引用符の検査 → 環境変数の展開 → 空白で分割」の順に処理する
-- `EnvString` は `${VAR}` を展開する型。`Command` の要素も、内部でこの型に変換して展開している
+- `EnvString` は `${VAR}` を展開する型で、`workingdir` / `stdout` / `stderr` と `env` の値をこの型で持つ。`Command` の要素も、内部でこの型に変換して展開している
 - 数値・列挙型は展開しない（設定の正しさが環境に依存するようになるため）
 
 ### `internal/process` — 子プロセスを組み立てて起動する
