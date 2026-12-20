@@ -77,6 +77,13 @@ shutdown すると全 program を同時に停止するので、taskmasterd が�
 
 `python3 scripts/check-defense.py` は、同じ設定で taskmasterd を 3 回起動し、擬似端末越しにコマンドを打って次を確かめる。子の kill、`FATAL` からの `start`、変な入力、大量出力、`quit` / Ctrl-D / SIGTERM の 3 通りの終了（子と孫が残らないこと、端末の設定が起動前に戻ること）。先に `make build` が要り、約 1 分半かかる。
 
+`make e2e`（`test/e2e.py`）は、taskmasterd を子プロセスとして起動し、`status` の出力とイベントログで次を確かめる。約 1 分かかり、CI でも回す。
+
+- `all` — この設定の 12 program が全部起動する（`manual` だけは起動しない）。`noisy` の出力が 1 時間・1 日でどれだけディスクを使うかの試算を出す
+- `unchanged` / `addremove` / `resize` / `cmd` / `broken` — 一時ディレクトリに 3 program の設定を書き、書き換えて reload する。変えていない program の pid が変わらないこと、program の削除と追加、`numprocs` だけの増減、`cmd` を変えると止めてから起動し直すこと、壊れた設定では今の設定のまま動き続けることを見る（[設定の再読み込み](Config-Reload)）
+
+`make e2e E2E_ARGS='resize cmd'` でシナリオを選べる。`noisy` を長く動かして測るときは `python3 test/e2e.py --noisy-seconds 600 all`。
+
 ## 最小の例
 
 `configs/minimal.yaml` は `./logs/` に書く 5 program の設定で、
