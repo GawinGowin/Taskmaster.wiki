@@ -15,7 +15,7 @@ TM_ROOT=$PWD ./_output/bin/taskmasterd -c configs/taskmasterd.yaml   # イベン
 tail -f taskmasterd.log                  # 何が起きたか（イベントログ）
 tail -f /tmp/tm-healthy.stdout           # 子の出力
 pstree -pc $(pgrep -x taskmasterd)       # 子と孫を見る
-kill -TERM $(pgrep -x taskmasterd)       # 止める（taskmasterd の端末で Ctrl-C でもよい）
+kill -TERM $(pgrep -x taskmasterd)       # 止める（taskmasterd の端末で quit か Ctrl-D でもよい）
 ```
 
 `${TM_ROOT}` はリポジトリのルート。`mise` を通していれば自動で設定される。設定の `cmd` は絶対パスで書く（`workingdir` があると相対パスはそこからの相対になる）。
@@ -81,7 +81,7 @@ shutdown すると全 program を同時に停止するので、taskmasterd が�
 
 `configs/minimal.yaml` は `./logs/` に書く 5 program の設定で、
 `TM_ROOT` が要らない。`sh -c` の 5 秒ループ（`hello` / `quiet`）、`echo` 1 回（`oneshot`）、即 `exit 3`（`fails`。起動失敗として 4 回試して `FATAL`）、
-`autostart: false`（`manual`）が 1 画面で見られる。全部終わっても taskmasterd は待ち続けるので、Ctrl-C で終了する。
+`autostart: false`（`manual`）が 1 画面で見られる。全部終わっても taskmasterd は待ち続けるので、`quit` か Ctrl-D で終了する。
 
 ```sh
 ./_output/bin/taskmasterd -c configs/minimal.yaml

@@ -167,7 +167,7 @@ readline は `Readline()` の間だけ端末を raw mode にして `ISIG` を落
 | いつ | 行き先 | 結果 |
 |---|---|---|
 | `Readline()` の中（プロンプト表示中） | 1 バイト（`0x03`）として readline が読み、`ErrInterrupt` を返す | プロンプトに戻る。ループには何も送らない |
-| `Readline()` の外（応答を待っている間など） | 端末ドライバが SIGINT を送り、シグナル変換 goroutine が `evSignal` にする | shutdown（下の未決を参照） |
+| `Readline()` の外（応答を待っている間など） | 端末ドライバが SIGINT を送り、シグナル変換 goroutine が `evSignal` にする | shutdown |
 | 別の端末から `kill -INT` / `kill -TERM` | `evSignal` | shutdown |
 
 </details>
@@ -176,8 +176,7 @@ readline は `Readline()` の間だけ端末を raw mode にして `ISIG` を落
 - 子はそれぞれ別のプロセスグループにいるので、どの場合も子には SIGINT が届かない
 - readline の `CaptureExitSignal()` は呼ばない。呼ぶと同じシグナルを受ける channel が 2 つになり、readline 側も自分で `Close()` を呼んでしまう
 - readline が自分で `signal.Notify` するのは SIGWINCH（端末幅）だけ。INT / TERM / HUP はシグナル変換 goroutine だけが受ける
-- 未決: `Readline()` の外で押した Ctrl-C をどうするか。SIGINT を shutdown のまま残すか、`signal.Notify` から外して shutdown を TERM と `quit` / Ctrl-D に限るか。
-  後者を選ぶと、外からの `kill -INT` も効かなくなる
+- `Readline()` の外の Ctrl-C を、外からの `kill -INT` と同じく shutdown にしている理由は[判断の一覧](Design-Decisions#readline-の外の-ctrl-c-で-shutdown-する)にある
 
 本家は supervisord と supervisorctl の 2 プロセスなので、Ctrl-C の意味がプロセスごとに 1 つに決まっている。
 taskmasterd は 1 プロセスで両方を兼ねるので、そのまま借りられる前例は無い（[本家 supervisord と意図的に違えるところ](Differences-From-Supervisord)）。

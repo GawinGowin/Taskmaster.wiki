@@ -122,6 +122,22 @@ changed のプロセスを作り直すと、新しい `Process` の `gen` は 0 
 
 - 候補に状態は使わない（`start` のあとに `STOPPED` のプロセスだけを出す、などはしない）。状態は 1 秒に何回も変わるので、`atomic.Pointer` で公開するには向かない
 
+### Readline の外の Ctrl-C で shutdown する
+
+`Readline()` の外で押した Ctrl-C は、外からの `kill -INT` と同じく shutdown させる（[Ctrl-C とシグナル](Control-Shell#ctrl-c-とシグナル)）。
+
+シェルが `Readline()` の外にいるのは、要求をループに送ってから応答を受け取るまでの間だけ。
+`start` / `stop` / `restart` は遷移を 1 つ進めた直後に応答を返すので（[応答を待たない理由](#応答を待たない理由)）、この間に子の状態が変わるのを待つ時間は含まれない。
+待つのをやめるつもりで Ctrl-C を押す場面は、`stubborn` の `stop` のような数秒の待ちがあって初めて生まれる。
+
+SIGINT で shutdown しない案は、どれも子の停止を壊すか、外からの `kill -INT` を効かなくする。
+
+| 案 | 採らない理由 |
+|---|---|
+| `signal.Notify` から SIGINT を外す | 受け手のいない SIGINT では、Go のランタイムがプログラムを終わらせる（[os/signal の「Default behavior of signals in Go programs」](https://pkg.go.dev/os/signal#hdr-Default_behavior_of_signals_in_Go_programs)）。子に `stopsignal` を送らないまま taskmasterd だけが消え、子が残る |
+| `signal.Ignore(syscall.SIGINT)` で無視する | 無視の設定は `exec` を越えて子に引き継がれる。Go 1.27.3 で `signal.Ignore(syscall.SIGINT)` のあとに起動した `sh` は、`/proc/self/status` が `SigIgn: 0000000000000002`（SIGINT のビット）だった。SIGINT のハンドラを自分で設定しない子は、`stopsignal: INT` で止まらなくなる。別の端末からの `kill -INT` も効かなくなる |
+| シェルが `Readline()` の外にいる間だけ SIGINT を無視する | 端末の Ctrl-C と、別の端末からの `kill -INT` を区別できない。`start` の処理中に起動した子は、SIGINT を無視した状態で始まる |
+
 ## シェルのコマンドと出力
 
 ### コマンドと文面
