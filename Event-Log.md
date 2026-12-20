@@ -98,6 +98,10 @@ time=2026-09-27T20:01:06.012+09:00 level=WARN msg=transition id=crashloop:0 from
 > `→ FATAL` は単独では出ない。必ず `delay` の無い `STARTING → BACKOFF`（WARN）と同じ時刻に 2 行セットで出る。
 > 死に方と `pid` は `BACKOFF` の行のほうに載る。
 
+`starttime` を満たしてから終わったプロセスの `evExited` が `starttime` のタイマーより先に届くと、`STARTING → RUNNING` と `RUNNING → EXITED` の 2 行が同じ時刻に続けて出る。`→ RUNNING` の行の時刻は、`starttime` を満たした時刻ではなく、ループが終了を処理した時刻（[ライフサイクル](Process-Lifecycle#プロセスが死んだときの判断は-4-通り)）。
+
+reload で設定から消したプロセスを足し直すと、消す前の状態が `EXITED` / `FATAL` でも、`STOPPED` への行は出ない。足し直したあとの最初の行は `from=STOPPED` で、`gen` は消す前から続く。その前に、program 名を `added` に載せた `msg=reload` の行が出る（理由は[判断の一覧](Design-Decisions#プロセスを作り直さない理由)）。
+
 再起動を表す専用の行は無い。`EXITED → STARTING`（`autorestart`）と `BACKOFF → STARTING`（起動失敗の再試行）が再起動にあたる。数え方は[読み方](#読み方)。
 
 ## 例

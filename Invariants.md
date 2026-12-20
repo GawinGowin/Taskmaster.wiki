@@ -16,7 +16,8 @@ taskmasterd のコードを変えるときに守る規則と、破ったとき�
 | イベントを受けたループは、`gen` と今の状態を照合し、合わなければ捨てる。タイマーは取り消さない | 前の世代のタイマーが新しい子を止める。`stop` したあとに届いた `starttime` のタイマーが、`STOPPING` を `RUNNING` にする | `TestRequest_StopWhileStarting` |
 | `exec.Cmd` は `Start()` が返す `wait` 関数の中にだけ置く。`Process` は `*os.Process` しか持たない | `cmd.Wait()` が書く `cmd.ProcessState` をループが読み、data race になる | `Process` に `exec.Cmd` のフィールドが無い |
 | 子の終了は watcher の `cmd.Wait()` だけで知る。`SIGCHLD` を `signal.Notify` しない | Go ランタイムが持つ子の管理と干渉する | なし |
-| 状態を変える関数は `to()` だけにし、遷移の行もそこで書く | イベントログに出ない遷移ができる | なし |
+| `STARTING` で届いた `evExited` は、起動から終了まで（`evExited.when` − 起動した時刻）を `starttime` と比べ、`starttime` 以上なら `RUNNING` に進めてから処理する | `starttime: 0` ですぐ終わるプロセスが、`evExited` が `evStartTimeElapsed` より先に届いたときだけ起動失敗になる。`startretries: 0` なら `FATAL` になる | `TestExited_BeforeStartTimeElapsed` |
+| 状態を変える関数は `to()` だけにし、遷移の行もそこで書く。`retired` から戻すときの `Process.Renew()` だけは、`process.New` と同じ作り直しとして扱い、行を書かない | イベントログに出ない遷移ができる | なし |
 
 ## 設定の再読み込み
 

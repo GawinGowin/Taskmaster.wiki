@@ -334,6 +334,7 @@ shutting down: stopping 15 processes, up to 10.0s
 ```
 
 - `quit` の応答は、停止シグナルを送ったプロセスの数と、そのうち最も遅い SIGKILL までの残り時間
+- 数えるのは、その `quit` で停止シグナルを送ったプロセスだけ。前から `STOPPING` のプロセスは数えず、shutdown が始まったあとの `quit` は `stopping 0 processes, up to 0.0s` を返す。そのため、taskmasterd が終わるまでの待ちは表示より長くなることがある
 - Ctrl-D も `quit` と同じ要求を送り、同じ行を出す
 - stdin が閉じたとき（パイプの中身を読み切った、端末が閉じた）も、Ctrl-D と同じ要求を送る
 - 行を出したあと、シェルは `Readline()` を呼ばずに終了する。子が止まる様子は端末に出さない。見たければイベントログを `tail -f` する

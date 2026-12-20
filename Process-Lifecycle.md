@@ -28,7 +28,7 @@ taskmasterd が子プロセス 1 つをどう扱うか。状態は 7 つで、�
 <details>
 <summary>箇条書きで見る</summary>
 
-1. `STARTING` 中に死んだら起動失敗。終了コードが `exitcodes` に載っていても起動失敗として扱う。`startretries` を消費するのはここだけ
+1. `STARTING` 中に、起動から `starttime` 未満で死んだら起動失敗。終了コードが `exitcodes` に載っていても起動失敗として扱う。`startretries` を消費するのはここだけ。起動から終了までが `starttime` 以上なら、`starttime` のタイマーのイベントより先に届いても `RUNNING` に進めてから 2 の扱いにする
 2. `RUNNING` から死んだら `autorestart` で決める。`never` は再起動しない。`always` は必ず再起動する。`unexpected` は、`exitcodes` に無い終了コードか、シグナルで死んだときだけ再起動する。どの場合も一度 `EXITED` を通す
 3. `STOPPING` から死んだら `STOPPED` に入り、自動では再起動しない。こちらが止めたプロセスだから。起動の予約が立っていれば、`STOPPED` に入ったあとで起動する（[シェルからの操作](#シェルからの操作)）
 4. shutdown 中は何があっても再起動しない

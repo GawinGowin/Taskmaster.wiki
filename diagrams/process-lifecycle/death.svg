@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="442" viewBox="0 0 880 442" role="img" aria-label="プロセスが死んだときの状態ごとの判断と、そのあとの状態">
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="485" viewBox="0 0 880 485" role="img" aria-label="プロセスが死んだときの状態ごとの判断と、そのあとの状態">
 <style>/* BEGIN COMMON */
 :root{
 --bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
@@ -29,7 +29,7 @@ text.mono,tspan.mono{font-family:var(--mono)}
 .st-chip{color:var(--st);background:var(--st-bg);border:1px solid var(--st);border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:12px}
 /* END COMMON */
 
-.f{padding:18px;width:880px;height:442px;display:flex;flex-direction:column;gap:8px}
+.f{padding:18px;width:880px;height:485px;display:flex;flex-direction:column;gap:8px}
 .g{display:grid;grid-template-columns:118px 170px 1fr 218px;gap:6px}
 .h{font-size:12px;color:var(--muted);padding:0 10px}
 .c{border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;line-height:1.5;background:var(--surface);display:flex;flex-direction:column;justify-content:center}
@@ -40,14 +40,14 @@ text.mono,tspan.mono{font-family:var(--mono)}
 .all{grid-column:2 / 5;border-left:4px solid var(--gray)}
 .num{font-size:12px;color:var(--muted)}
 </style>
-<rect class="frame" x="0.5" y="0.5" width="879" height="441" rx="8"/>
-<foreignObject x="0" y="0" width="880" height="442">
+<rect class="frame" x="0.5" y="0.5" width="879" height="484" rx="8"/>
+<foreignObject x="0" y="0" width="880" height="485">
 <div xmlns="http://www.w3.org/1999/xhtml" class="x f">
   <div class="g">
     <div class="h">死んだときの状態</div><div class="h">条件</div><div class="h">判断</div><div class="h">死んだあとの状態</div>
 
-    <div class="c s"><span class="num">1</span><span class="st-chip st-starting">STARTING</span></div>
-    <div class="c"><span>どの終了コードでも</span></div>
+    <div class="c s"><span class="num">1</span><span class="st-chip st-starting">STARTING</span><span class="n"><code>starttime</code> 以上なら <code>RUNNING</code> を経て 2 へ</span></div>
+    <div class="c"><span>起動から終了までが <code>starttime</code> 未満。終了コードは問わない</span></div>
     <div class="c"><span>起動失敗。終了コードが <code>exitcodes</code> に載っていても起動失敗として扱う。<code>startretries</code> を消費するのはここだけ</span></div>
     <div class="c r"><span class="st-chip st-backoff">BACKOFF</span></div>
 

@@ -13,6 +13,12 @@
 - 定期的な tick（生存確認の巡回）も持たない。`cmd.Wait()` はプロセスの終了を取りこぼさないので、tick を足しても保険にしかならない
 - `/proc` の有無で生死を判定しない。ゾンビも `/proc` に残る
 
+### STARTING で届いた終了を経過時間で判断する
+
+`starttime` のタイマーの `evStartTimeElapsed` と watcher の `evExited` は別々の goroutine から届くので、ループに届く順は決まらない。`starttime: 0` ですぐ終わるプロセスでは、`evExited` が先に届くことがある。
+届いた順で決めると、`starttime` を満たして終わったプロセスが、届く順しだいで起動失敗になり、`startretries: 0` なら `FATAL` になる。
+そこで `STARTING` で `evExited` を受けたら、watcher が載せた終了時刻（`evExited.when`）と起動した時刻の差を `starttime` と比べる（[ライフサイクル](Process-Lifecycle#プロセスが死んだときの判断は-4-通り)）。本家 supervisord の `Subprocess.finish()` も、終了したときに経過時間を `startsecs` と比べる。
+
 ### シェルからの起動で retries を 0 に戻す
 
 - シェルからの起動で `retries` を 0 に戻すのは、`retries` が自動の再試行の連続失敗を数えるものだから。
@@ -50,6 +56,9 @@ changed のプロセスを作り直すと、新しい `Process` の `gen` は 0 
 `retired` から戻すときは、`gen` 以外を作ったばかりのプロセスと同じ状態（`STOPPED`、未起動）にする。
 消した時点の状態のまま戻す案は採らなかった。`cmd` の誤りで `FATAL` になった program を消し、`cmd` を直して `autostart: false` で足し直すと、`status` に前の代の `FATAL` と起動失敗の文言が出る。
 本家 supervisord は足し直した program のプロセスを作り直すので、足し直した直後は `STOPPED` で未起動になる。`gen` が続くこと以外は、これと同じになる。
+
+戻すときに、消す前の状態から `STOPPED` への遷移の行は書かない。作ったばかりのプロセスも、`STOPPED` への行を書かずに始まる。そのため、足し直したプロセスの最初の行は `from=STOPPED` になり、足し直したことはその前の `msg=reload` の行の `added` で分かる（[状態遷移](Event-Log#状態遷移)）。
+`FATAL → STOPPED` などの行を `by=reload` で書く案は採らなかった。状態遷移図とイベントログの表に、足し直したときにしか通らない遷移が 2 本（`EXITED → STOPPED` と `FATAL → STOPPED`）増える。本家も、作り直したプロセスの状態を状態の変化のイベントを出さずに `STOPPED` で始め、program を足したことだけを `ProcessGroupAddedEvent` で知らせる。
 
 ## 制御シェル
 
