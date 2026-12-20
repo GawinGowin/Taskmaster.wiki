@@ -42,6 +42,7 @@ taskmasterd のコードを変えるときに守る規則と、破ったとき�
 | `Sink` を閉じるのは `Controller.Close()` だけで、taskmasterd の終了まで閉じない | reload で消えた program の子が `STOPPING` の間に出す行が、閉じた `Sink` への書き込みになる | なし |
 | `pump` は view に待たない送信で行を渡し、宛先に直接書かない。`pump` をループに統合しない | 宛先かループが止まると `pump` がパイプを読まなくなる。64 KiB たまった子が `write(2)` で止まる | `TestView_WriteDoesNotBlock`、`TestView_StalledDestinationDoesNotBlockOthers` |
 | `ReadSlice` が返したスライスは、channel に送る前にコピーする | 次の読み込みで上書きされ、書く goroutine が別の行を出す | `TestView_CopiesLine` |
+| 登録を外したあとは、channel に残っていた行を宛先に書かない | `q` でプロンプトに戻ったあと、最大 1024 行が次のコマンドの入力や応答に混ざって出る | `TestView_UnregisterWhileStalled` |
 | `Cmd.Stdout` / `Stderr` にはパイプの書き端の `*os.File` を渡し、`cmd.Start()` のあとで親側の書き端を閉じる | `io.Writer` を渡すと、`Wait()` が孫の終了まで戻らない。書き端を閉じ忘れると EOF が届かず、再起動のたびに fd と `pump` が 2 本ずつ増える | `TestStart_ClosesPipes` |
 | 出力を破棄するときは `cmd.Stdout` を nil のまま残し、`os/exec` に `/dev/null` を開かせる。nil の `*os.File` を入れない | 子に閉じた fd が渡る。書き込みに失敗した子が 0 以外で終わり、`autorestart: unexpected` で再起動される | `TestBuildCmd_LeavesOutputNil`、`TestStart_Discard` |
 | `Sink` と `View` はポインタで持つ | 中の `sync.Mutex` がコピーされる | `go vet` の copylocks |

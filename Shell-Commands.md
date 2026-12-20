@@ -20,7 +20,7 @@
 | `restart` | 対象を 1 個以上 | 停止してから起動する | 送る |
 | `reload` | なし | 設定ファイルを読み直し、差分を適用する | 送る |
 | `quit` | なし | shutdown を始め、シェルを終える。Ctrl-D も同じ要求を送る | 送る |
-| `logs` | 対象を 0 個以上 | 対象の出力を追い続け、`q` でプロンプトに戻る。対象が 0 個なら全プロセス | 送る（ループは対象を検証するだけ） |
+| `logs` | 対象を 0 個以上 | 対象の出力を追い続け、`q` でプロンプトに戻る。対象が 0 個なら全プロセス | 送る（ループは対象を検証し、出力を破棄する program を知らせる行を返す） |
 | `help` | コマンド名を 0 個か 1 個 | 使い方を表示する | 送らない |
 
 </details>
@@ -289,7 +289,7 @@ web:0/4101      ! retrying db connection
 - 対象の書き方は `status` と同じ。対象が 0 個なら全プロセス。行の形は[出力の多重化](Output-Multiplexing#ビュー層--人間が読む)のビュー層の書式
 - 打った後の出力だけを出す。それより前の出力は出力ファイルで見る
 - 一番下の行は案内で、プロンプトの代わりに出す。ログの行は案内の上に足され、案内は常に一番下に残る
-- `q`、Ctrl-C、Esc でプロンプトに戻る。ほかのキーは何もしない。Ctrl-D も何もせず、追従中に `quit` にはならない
+- `q` か Ctrl-C でプロンプトに戻る。ほかのキーは何もしない。Ctrl-D も何もせず、追従中に `quit` にはならない
 - 追従中に stdin が閉じると（パイプの中身を読み切った、端末が閉じた）、`quit` と同じ要求を送る
 - 戻るときに打った `q` は履歴に残さない
 
@@ -317,7 +317,8 @@ web:0/4101      | tick=12
 ### 追従している間も `Readline()` の中にいる
 
 `logs` は、`Readline()` を抜けて自分で端末を読むことはしない。プロンプトを案内に差し替え、readline の `FuncFilterInputRune` で押されたキーを選り分けて、`Readline()` の中で追従する。
-`q`・Ctrl-C・Esc は Enter（`CharEnter`）に置き換えて `Readline()` を戻らせ、ほかのキーは捨てる。`Readline()` が戻ったら、view への登録を外してプロンプトを元に戻す。
+`q` と Ctrl-C は Enter（`CharEnter`）に置き換えて `Readline()` を戻らせ、ほかのキーは捨てる。
+Esc はフィルタまで届かないので、追従をやめるキーにできない。readline の端末の層は、Esc をエスケープシーケンスの始まりとして取り込み、次のキーと合わせて読む（[terminal.go#L200-L205](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L200-L205)）。`Readline()` が戻ったら、view への登録を外してプロンプトを元に戻す。
 
 readline の `ioloop()` は、キーの処理より先にこのフィルタを呼ぶ（[operation.go#L113-L121](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L113-L121)）。
 
@@ -369,7 +370,7 @@ taskmaster> help logs
 logs [<target>...]
   Follow stdout and stderr of processes (all processes when no target).
   Each line starts with <name>:<index>/<pid>, then | for stdout or ! for stderr.
-  Press q, Ctrl-C or Esc to go back to the prompt.
+  Press q or Ctrl-C to go back to the prompt.
   Output written before logs is in the output files.
 ```
 

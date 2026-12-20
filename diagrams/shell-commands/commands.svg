@@ -70,7 +70,7 @@ text.mono,tspan.mono{font-family:var(--mono)}
       <div class="card"><div><code class="cmd">restart</code> <code class="args">&lt;target&gt;...</code></div><div class="desc">停止してから起動する</div></div>
       <div class="card"><div><code class="cmd">reload</code></div><div class="desc">設定ファイルを読み直し、差分を適用する</div></div>
       <div class="card"><div><code class="cmd">quit</code></div><div class="desc">shutdown を始め、シェルを終える。Ctrl-D も同じ要求を送る</div></div>
-      <div class="card wide"><div><code class="cmd">logs</code> <code class="args">[&lt;target&gt;...]</code></div><div class="desc">対象の出力を追い続け、q で戻る。ループは対象を検証するだけ</div></div>
+      <div class="card wide"><div><code class="cmd">logs</code> <code class="args">[&lt;target&gt;...]</code></div><div class="desc">対象の出力を追い続け、q で戻る。ループは対象を検証し、破棄する program を知らせる</div></div>
     </div>
     <div class="foot"><code>&lt;target&gt;...</code> は対象を 1 個以上、<code>[&lt;target&gt;...]</code> は 0 個以上。reload と quit は引数を取らない</div>
   </div>
