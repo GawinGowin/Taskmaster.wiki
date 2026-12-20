@@ -151,7 +151,8 @@ Run() ──close(done)──▶ クローズ用 goroutine ──stdin を閉じ
   `Terminal.Close()` も最後に `ExitRawMode()` を呼ぶ（[terminal.go#L220-L230](https://github.com/chzyer/readline/blob/v1.5.1/terminal.go#L220-L230)）。シェルの `defer` の `rl.Close()` は、stdin が閉じて `Readline()` が戻ったあとに呼ぶので、`wg.Wait()` を抜けてここまで進む
 - `rl.Close()` はシェル goroutine の `defer` からだけ呼び、`Readline()` と並行には呼ばない（理由は[判断の一覧](Design-Decisions#stdin-を-shell-が作って閉じる)）。
   テストでは raw mode に入る関数と出る関数（`FuncMakeRaw` / `FuncExitRaw`）を、readline の `RawMode` と同じく同期なしで状態を読み書きする `fakeRawMode` に差し替えている。並行に呼ぶ形に戻すと、`go test -race` が報告する
-- 未決: stdin が端末でないとき（`< /dev/null`、`&` で起動）は最初の `Readline()` が EOF を返し、そのまま `quit` になる。それでよいか、フラグでシェルを無効にできるようにするか
+- stdin が端末でないとき（`< /dev/null`、`nohup`、ジョブ制御の無いシェルから `&` で起動したとき）は、最初の `Readline()` が `io.EOF` を返し、Ctrl-D と同じく `quit` になる
+- `-noshell` を付けると、`main` は `NewShell` も `go shell.Run()` も呼ばず、`Run()` から戻ったあとも `exited` を待たない。終了を始められるのは SIGINT と SIGTERM だけになる（理由は[判断の一覧](Design-Decisions#stdin-が端末でないときはフラグでシェルを外す)）
 
 ## Ctrl-C とシグナル
 

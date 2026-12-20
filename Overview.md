@@ -42,7 +42,7 @@ taskmasterd は 1 つのプロセスで、設定ファイルに書いた子プ�
 
 ## コードを読む順
 
-1. `cmd/taskmasterd/taskmasterd.go` の `run`。設定を読み、イベントログを開き、`controller.New`、`controller.NewShell`、`go shell.Run()`、`c.Run(logger)` の順に呼ぶ
+1. `cmd/taskmasterd/taskmasterd.go` の `run`。設定を読み、イベントログを開き、`controller.New`、`controller.NewShell`、`go shell.Run()`、`c.Run(logger)` の順に呼ぶ（`-noshell` のときは `NewShell` と `go shell.Run()` を呼ばない）
 2. `internal/controller/controller.go` の `Run`。イベントの種類ごとの分岐がここにある
 3. 同じファイルの `start` / `startFailed` / `stop` / `to` / `reload`
 4. `internal/process/process.go` の `Start`。子を 1 本起動し、パイプと `pump` をつなぐ

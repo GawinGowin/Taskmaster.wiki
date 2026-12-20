@@ -48,7 +48,7 @@ YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、そ�
 ### `cmd/taskmasterd` — 実行ファイル
 
 `-c` で設定ファイルのパスを受け取り、`config.Load` で読む。`-l` のイベントログを `O_APPEND` で開いてから `controller.New(*cfgPath, cfg)` で組み立て
-（ログが開けないときに出力ファイルを空で作らないため）、`controller.NewShell` で制御シェルを作る（`logs` で登録するために `c.View()` も渡す）。readline の初期化が失敗したら、開いた `Sink` を閉じて、子を起動する前に終わる。
+（ログが開けないときに出力ファイルを空で作らないため）、`controller.NewShell` で制御シェルを作る（`logs` で登録するために `c.View()` も渡す）。readline の初期化が失敗したら、開いた `Sink` を閉じて、子を起動する前に終わる。`-noshell` のときはシェルを作らず、以下のシェルの起動と `<-shell.Exited()` も飛ばす。
 `slog.Logger`（TextHandler）を作って `startup` の行を書き、`go shell.Run()` でシェルを起動してから `Run(logger)` を実行する。
 `Run()` から戻ったら `<-shell.Exited()` でシェルの終了を待ち（[制御シェル](Control-Shell#main-はシェルを-join-する)）、`Controller.Close()` で全 `Sink` をフラッシュして閉じ、`exit` の行を書く。閉じるのに失敗したら stderr に出力し、終了コード 1 で終わる。
 
