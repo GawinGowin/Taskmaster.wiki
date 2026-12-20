@@ -75,6 +75,8 @@ kill -TERM $(pgrep -x taskmasterd)       # 止める（taskmasterd の端末で 
 shutdown すると全 program を同時に停止するので、taskmasterd が終わるのは `slowstop` が終わる約 8 秒後。
 遷移の読み方は[プロセスのライフサイクル](Process-Lifecycle)。
 
+`python3 scripts/check-defense.py` は、同じ設定で taskmasterd を 3 回起動し、擬似端末越しにコマンドを打って次を確かめる。子の kill、`FATAL` からの `start`、変な入力、大量出力、`quit` / Ctrl-D / SIGTERM の 3 通りの終了（子と孫が残らないこと、端末の設定が起動前に戻ること）。先に `make build` が要り、約 1 分半かかる。
+
 ## 最小の例
 
 `configs/minimal.yaml` は `./logs/` に書く 5 program の設定で、

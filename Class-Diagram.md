@@ -48,7 +48,7 @@ YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、そ�
 ### `cmd/taskmasterd` — 実行ファイル
 
 `-c` で設定ファイルのパスを受け取り、`config.Load` で読む。`-l` のイベントログを `O_APPEND` で開いてから `controller.New(*cfgPath, cfg)` で組み立て
-（ログが開けないときに出力ファイルを空で作らないため）、`controller.NewShell` で制御シェルを作る（`logs` で登録するために `c.View()` も渡す）。readline の初期化が失敗したら、子を起動する前に終わる。
+（ログが開けないときに出力ファイルを空で作らないため）、`controller.NewShell` で制御シェルを作る（`logs` で登録するために `c.View()` も渡す）。readline の初期化が失敗したら、開いた `Sink` を閉じて、子を起動する前に終わる。
 `slog.Logger`（TextHandler）を作って `startup` の行を書き、`go shell.Run()` でシェルを起動してから `Run(logger)` を実行する。
 `Run()` から戻ったら `<-shell.Exited()` でシェルの終了を待ち（[制御シェル](Control-Shell#main-はシェルを-join-する)）、`Controller.Close()` で全 `Sink` をフラッシュして閉じ、`exit` の行を書く。閉じるのに失敗したら stderr に出力し、終了コード 1 で終わる。
 
@@ -77,7 +77,7 @@ YAML のデコードは型ごとの `UnmarshalYAML` に分かれていて、そ�
 - `Sink` を所有するのは、`Controller` が持つ `map[絶対パス]*Sink` のレジストリ（`sinkFor` が引き、無ければ開いて登録する）。
   `ProgramGroup` は自分のパスしか知らず重複を判定できないので、同じパスを 1 つにまとめるのはレジストリ側。
   `ProgramGroup` と `Process` が持つのは、そこから引いたポインタ（同じパスなら `stdout` と `stderr` が同一。別の program とも共有する）
-- `Sink` を閉じるのは `Controller.Close()` だけ（`New` が途中で失敗したときと、taskmasterd の終了時）
+- `Sink` を閉じるのは `Controller.Close()` だけ（`New` が途中で失敗したとき、`NewShell` が失敗したとき、taskmasterd の終了時）
 - `View` は全体で 1 つ。`controller.New` が作り、寿命は taskmasterd と同じ。`Process` は `New` で受け取ったポインタを持ち、reload の `SetSpec` では変えない
 - `View` は宛先を持たない。宛先はシェルが `logs` のたびに `Register` で渡し、追従をやめるときに外す。登録は `View` が一覧で持ち、1 つずつ channel と書く goroutine を持つ
 - `Sink` と `View` は `sync.Mutex` を含むので、必ずポインタで持つ（値でコピーすると `go vet` の copylocks に引っかかる）
@@ -104,7 +104,7 @@ watcher と starttime のタイマーは `start()`、backoff のタイマーは 
 ### 記録 — 外へ渡す値（`internal/process`）
 
 - `Status` は `status` 表示用のスナップショット。`kubectl get pods` の 1 行に近い。
-  ループが `status` の要求を受けたときに `Process.Status()` で作り、`Table(sts, now)` で見出し行つきの行の列にしてから応答用の channel で渡す。
+  ループが `status` の要求を受けたときに、`Process` の getter（`ID()` / `State()` / `Gen()` / `Pid()` / `Started()` / `Stopped()` / `SpawnErr()`）から組み立て、`Table(sts, now)` で見出し行つきの行の列にしてから応答用の channel で渡す。
   ループの外へ出るのは文字列だけなので、ループと共有する部分は残らない
 - `Status` はポインタ・スライス・map・channel・interface を持たない。
   フィールドの意味と、`status` の列への対応は[シェルのコマンドと出力](Shell-Commands#スナップショットprocessstatus)

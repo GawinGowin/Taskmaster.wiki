@@ -116,7 +116,7 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     "-stopped: time.Time  // 子が最後に終わった時刻。watcher が wait() から戻った直後の時刻"
     "-spawnErr: string  // 直近の起動失敗の理由。start() が空に戻す"
     "-startAfterStop: string  // 起動の予約。立てた側の by（shell / reload）。空なら予約なし。stop と shutdown が外す"
-    "+New(p, name, index, stdout, stderr, view)": "(*Process, error)"
+    "+New(p, name, index, stdout, stderr, view)": "*Process"
     "+Start()": "(wait func() (*os.ProcessState, error), error) — 宛先があれば os.Pipe() を作り、cmd.Start() の後に書き端を閉じて pump を起動する。pump には name / index / pid / stderr かどうかを Source で渡す"
     "+Pid()": int
     "+ID()": "string — name:index"
@@ -135,7 +135,6 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     "+StartAfterStop() / +SetStartAfterStop(by)": string
     "+SetSpec(p, stdout, stderr)": "reload からだけ呼ぶ。動いているプロセスは止めてから呼ぶ"
     "+Renew()": "reload で retired から戻すときだけ呼ぶ。gen 以外を New 直後と同じ状態にする"
-    "+Status()": "Status — 値だけのコピー。status の要求で呼ぶ"
   }
 
   関数: "パッケージ関数" {
