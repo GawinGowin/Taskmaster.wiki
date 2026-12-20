@@ -121,7 +121,7 @@ shutdown の完了判定（`isAllTerminal`）は `groups` ではなく `byID` �
 新しい `numprocs` までの各 index について、プロセスの spec を新しい設定に差し替える。
 `name:index` のプロセスがすでに `byID` にあれば、作らずにそれを使う。changed の program はすべてこれに当たる。
 removed で止めている途中の program を次の reload で足し直したときも、これに当たる。
-`byID` に無ければ `retired` から引いて `byID` に戻す。removed で `STOPPED` まで止めてから足し直した program が、これに当たる。`retired` にも無ければ `STOPPED` のプロセスを作る。
+`byID` に無ければ `retired` から引き、`gen` 以外を作ったばかりのプロセスと同じ状態（`STOPPED`、未起動、`retries` は 0）にして `byID` に戻す。removed で終端状態まで止めてから足し直した program が、これに当たる。消す前に `EXITED` / `FATAL` だったプロセスも `STOPPED` で戻る（理由は[判断の一覧](Design-Decisions#プロセスを作り直さない理由)）。`retired` にも無ければ `STOPPED` のプロセスを作る。
 
 ![added と changed の program のプロセスに対する、状態ごとの動作](https://raw.githubusercontent.com/wiki/GawinGowin/Taskmaster/diagrams/config-reload/added-changed.svg)
 
@@ -149,7 +149,7 @@ removed で止めている途中の program を次の reload で足し直した�
 - changed で `numprocs` も減ったときは、新しい `numprocs` 以上の index を removed と同じ規則で止める
 - `ProgramGroup` は新しく作り、残る index の `Process` はポインタのまま移す
 
-`Process` は一度作ったら捨てない。index が設定から消えて `STOPPED` に入ると `byID` から `retired` に移り、足し直すと `byID` に戻る。changed のプロセスも作り直さない（理由は[判断の一覧](Design-Decisions#プロセスを作り直さない理由)）。
+`Process` は一度作ったら捨てない。index が設定から消えて終端状態（`STOPPED` / `EXITED` / `FATAL`）になると `byID` から `retired` に移り、足し直すと `byID` に戻る。changed のプロセスも作り直さない（理由は[判断の一覧](Design-Decisions#プロセスを作り直さない理由)）。
 
 ### resized
 

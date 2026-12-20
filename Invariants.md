@@ -28,6 +28,7 @@ taskmasterd のコードを変えるときに守る規則と、破ったとき�
 | changed / resized の program と、止めている途中で足し直した program のプロセスは、`Process` を作り直さず spec を差し替える | `gen` が 0 から数え直しになり、古い子の `evExited` が新しい子の世代と一致する。生きている子を起動失敗として扱う | `TestReload_ReaddWhileStopping`、`TestReload_ChangedRestartsRunning` |
 | 設定から消えたプロセスは、`STOPPED` に入るまで `byID` に残す。shutdown の完了判定（`isAllTerminal`）は `groups` ではなく `byID` を回す | `stoptime` を過ぎても `SIGKILL` を送らない。`quit` で `Run()` が先に戻り、子が ppid=1 で残る | `TestReload_RemovedStopsBeforeForgetting` |
 | 設定から消えて `byID` から外したプロセスは捨てずに `retired` に残し、同じ `name:index` を足し直したらそれを `byID` に戻す | `gen` が 0 から数え直しになり、前の代が設定した `starttime` / `stoptime` / backoff のタイマーのイベントが新しい子の世代と一致する。新しい子が `starttime` を待たずに `RUNNING` になり、`stop` すると `stoptime` を待たずに `SIGKILL` を送られる | `TestReload_ReaddAfterStopped` |
+| `retired` から戻したプロセスは、`gen` 以外を作ったばかりのプロセスと同じ状態（`STOPPED`、未起動、`retries` は 0）にする | 消す前の `EXITED` / `FATAL` と起動失敗の文言が、足し直した program の `status` に出る。`autostart: false` なら `start` するまでそのまま残る | `TestReload_ReaddAfterTerminal` |
 | 動いている子への停止シグナルは、spec を差し替える前に送る | 止める子に、新しい設定の `stopsignal` / `stoptime` を当てる | `TestReload_ChangedRestartsRunning` |
 | reload が `stop()` を呼ぶのは `STARTING` / `RUNNING` / `BACKOFF` だけにし、予約は空のときだけ立てる | シェルの `restart` が立てた予約が立て直され、起動の行の `by` が `shell` から `reload` に変わる | `TestReload_ChangedKeepsShellReservation` |
 

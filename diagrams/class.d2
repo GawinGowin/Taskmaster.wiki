@@ -134,6 +134,7 @@ process: "internal/process — 子プロセスを組み立てて起動する" {
     "+SpawnErr() / +SetSpawnErr(e)": string
     "+StartAfterStop() / +SetStartAfterStop(by)": string
     "+SetSpec(p, stdout, stderr)": "reload からだけ呼ぶ。動いているプロセスは止めてから呼ぶ"
+    "+Renew()": "reload で retired から戻すときだけ呼ぶ。gen 以外を New 直後と同じ状態にする"
     "+Status()": "Status — 値だけのコピー。status の要求で呼ぶ"
   }
 
@@ -465,7 +466,7 @@ cmd.main -> 標準ライブラリ.Logger: "-l のファイルに TextHandler で
 }
 
 # --- 依存（点線）= 使うだけ。持っていない
-controller.Controller -> process.Process: "byID / retired（イベントの id から引く。所有は ProgramGroup。reload で消えたプロセスは STOPPED まで byID だけが、その後は足し直されるまで retired だけが持つ）" {
+controller.Controller -> process.Process: "byID / retired（イベントの id から引く。所有は ProgramGroup。reload で消えたプロセスは終端状態（STOPPED / EXITED / FATAL）まで byID だけが、その後は足し直されるまで retired だけが持つ）" {
   style.stroke-dash: 3
 }
 controller.Controller -> イベント: "events chan event で受ける（状態を書き換えるのはこのループだけ）" {

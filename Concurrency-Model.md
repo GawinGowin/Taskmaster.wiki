@@ -23,7 +23,7 @@ taskmasterd の中で goroutine がどう分かれ、状態をどう守ってい
 
 ループは `id`（`name:index`）から `Process` を引く表 `byID` を持つ。`Process` は自分の親（`ProgramGroup`）を知らない。
 reload で設定から消えたプロセスも、`STOPPED` に入るまで `byID` に残す。止まるまでの `evExited` と `evStopTimeout` を引くため（[設定の再読み込み](Config-Reload#removed)）。
-`STOPPED` に入って外したプロセスは捨てずに `retired` に移し、同じ `id` を足し直したらそこから戻す。
+終端状態（`STOPPED` / `EXITED` / `FATAL`）で外したプロセスは捨てずに `retired` に移し、同じ `id` を足し直したらそこから戻す。戻すときは `gen` 以外を作ったばかりのプロセスと同じ状態にする。
 
 ## 世代番号（gen）
 

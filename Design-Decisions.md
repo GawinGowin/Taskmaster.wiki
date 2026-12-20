@@ -39,13 +39,17 @@ changed のプロセスを作り直すと、新しい `Process` の `gen` は 0 
 `Process` を使い回せば、1 つの ID の `gen` は reload をまたいでも増え続ける。
 古い子の `evExited` は、`STOPPING` の間に同じ `gen` で届いて `STOPPED` への遷移になり、予約による起動で `gen` が 1 つ進む。
 
-設定から消えて `STOPPED` に入ったプロセスも捨てずに `retired` に残し、同じ `name:index` を足し直したら使い回す（[removed](Config-Reload#removed)）。
+設定から消えて終端状態（`STOPPED` / `EXITED` / `FATAL`）になったプロセスも捨てずに `retired` に残し、同じ `name:index` を足し直したら使い回す（[removed](Config-Reload#removed)）。
 捨てると、足し直したときに作り直すことになり、`gen` が 0 から数え直しになる。
 止めるときに設定したタイマーは取り消さないので、`app:0`（gen 1、`stoptime: 10`）を消すと、子がすぐ死んで `STOPPED` に入っても、`evStopTimeout{id: "app:0", gen: 1}` は 10 秒後に届く。
 それまでに足し直した新しい `app:0` も gen 1 なので、それを `stop` して `STOPPING` にしていると、新しい子は `stoptime` を待たずに `SIGKILL` を送られる。
 `starttime` と backoff のタイマーでも同じことが起きる。
 
 作り直したプロセスに、消す前の `gen` だけを引き継ぐ案は採らなかった。`process.New` か `Process` に `gen` の初期値を渡す口が要る。`Process` を使い回す規則を `byID` から外したあとにも広げれば、変更は `Controller` の中で済む。
+
+`retired` から戻すときは、`gen` 以外を作ったばかりのプロセスと同じ状態（`STOPPED`、未起動）にする。
+消した時点の状態のまま戻す案は採らなかった。`cmd` の誤りで `FATAL` になった program を消し、`cmd` を直して `autostart: false` で足し直すと、`status` に前の代の `FATAL` と起動失敗の文言が出る。
+本家 supervisord は足し直した program のプロセスを作り直すので、足し直した直後は `STOPPED` で未起動になる。`gen` が続くこと以外は、これと同じになる。
 
 ## 制御シェル
 
