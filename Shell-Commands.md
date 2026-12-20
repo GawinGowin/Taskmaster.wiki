@@ -70,6 +70,7 @@
 | `start workers:` | `"workers:": missing index after ':'` |
 | `start workers:x` / `workers:-1` / `workers:+1` | `"workers:x": index must be a non-negative integer` |
 | `start all:0` | `"all:0": all does not take an index` |
+| `help start stop` | `help: takes at most one argument` |
 | 空行、空白だけの行 | 何も出さない |
 
 - 対象の誤りは、欠けている部分ごとに文面を分ける。対象は `%q` で引用符に入れて出す（理由は[判断の一覧](Design-Decisions#解析のエラーの出し方)）
@@ -376,6 +377,7 @@ logs [<target>...]
 - `help <command>` の 1 行目は使い方で、`start: requires a target` のあとにも同じ行を出す
 - 一覧の順、使い方、説明は、ディスパッチ表の 1 エントリ（名前・引数の数・使い方・説明・詳細）から作る。補完器が対象を候補に出すかどうかと、引数の数の検査も同じ表から引く（[補完](Control-Shell#補完)）
 - `help foo` は `foo: unknown command (type "help")` を出す
+- 一覧と `help start` / `help logs` の文面は `internal/controller/shell_test.go` の `TestHelpText` が、解析のエラーの文面は同じファイルの `TestParseLine` が固定している
 
 ## 未決
 
