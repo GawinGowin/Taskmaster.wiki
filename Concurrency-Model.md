@@ -36,7 +36,7 @@ reload で設定から消えたプロセスも、`STOPPED` に入るまで `byID
 
 ```go
 gen := p.NextGen()
-time.AfterFunc(starttime, func() { c.events <- evStartTimeElapsed{id, gen} })
+time.AfterFunc(starttime, func() { c.post(evStartTimeElapsed{id, gen}) })
 // ...
 case evStartTimeElapsed:
     if p.Gen() != ev.gen || p.State() != process.Starting { continue } // 世代が違う。捨てる
@@ -50,6 +50,9 @@ case evStartTimeElapsed:
 タイマーは取り消さない。`stoptime` の前にプロセスが死んでも `evStopTimeout` はあとから届くが、状態が `STOPPING` ではないので捨てられる。
 `BACKOFF` を打ち切って `STOPPED` にしたときも同じで、残っている backoff のタイマーは状態が `BACKOFF` ではないので捨てられる。
 もう一度 `BACKOFF` に戻るには `start()` を通るしかなく、そこで `gen` が進むので、古いタイマーのイベントが新しい世代のものとして扱われることも無い。
+
+取り消さないので、`Run()` から戻ったあとにもタイマーは発火する。そのとき `events` を読む者はいない。
+そこでタイマーと watcher は `events` に直接送らず、`Controller.post` で `done` も一緒に待つ。バッファ（64）が埋まっていれば、イベントを捨てて goroutine を終える。
 
 照合は `id` と `gen` の組で行うので、同じ `id` の `gen` が戻ると効かなくなる。reload で設定が変わったプロセスを、`Process` を作り直さずに spec だけ差し替えるのはこのため。設定から消えて `byID` から外したプロセスも、捨てずに `retired` に残して使い回す。作り直すと `gen` が 0 から数え直しになり、止めている途中の古い子の `evExited` や、前の代が設定したタイマーのイベントが、新しい子の世代と一致しうる（[判断の一覧](Design-Decisions#プロセスを作り直さない理由)）。
 
@@ -83,5 +86,4 @@ case evStartTimeElapsed:
 
 ## 既知の問題
 
-- `Run()` から戻ったあともタイマーは発火する。`time.AfterFunc` を取り消していないので、shutdown 後に `evStopTimeout` などが受け手のいない channel へ送られる。バッファ（64）が埋まると、送信側の goroutine がブロックしたまま残る。`Run()` のあと `main` はすぐ終わるので実害は無いが、同じプロセスで `Run()` を何度も呼ぶ（テストなど）と影響が出る
 - グループ宛の送信と pid の再利用。`kill(-pid, sig)` は pidfd を使わない。watcher が子を回収してから `evExited` が届くまでの間に `stop` / `evStopTimeout` が処理されると、再利用された pid のグループにシグナルを送りうる。その間隔は短いが 0 ではない
