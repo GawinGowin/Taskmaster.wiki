@@ -64,6 +64,7 @@ taskmasterd のコードを変えるときに守る規則と、破ったとき�
 | `Shell.close()` は、`NewShell` が readline に渡した `CancelableStdin` を閉じてから `rl.Close()` を呼ぶ | 端末を読む goroutine が stdin の `Read` で止まっていると、`rl.Close()` が次のキー入力まで戻らない。`logs` の追従を `q` で抜けたあとの `quit` で、taskmasterd が終わらなくなる | なし |
 | 引数の数の検査（`checkArgs`）と対象の形の検査（`checkTarget`）は、シェルとループの両方で行う | シェル以外から届いた要求の不正な対象を、ループがそのまま処理する。引数付きの `quit` で shutdown が始まる | `TestParseLine`、`TestCheckTarget`、`TestRequest_BadArgs`、`TestRequest_BadTarget` |
 | 補完器は `Controller` のフィールドを読まず、ループが `atomic.Pointer` で公開した一覧を読む。公開した一覧は書き換えず、新しい一覧に差し替える | reload と Tab が重なると data race になる | `-race`、`TestReload_Names` |
+| 起動したときの readline の幅が 1 以上のときだけ、補完器を readline に渡す | stdout と stderr のどちらも端末でないと幅は -1 になり、Tab で候補を 2 つ以上出すと readline v1.5.1 が `bytes.Repeat` に負の数を渡して panic する。taskmasterd が shutdown を通らずに落ち、子が残る | `TestShell_TabWithoutWidth` |
 | readline の `CaptureExitSignal()` を呼ばない | 同じシグナルを受ける channel が 2 つになり、readline も自分で `Close()` を呼ぶ | なし |
 
 ## イベントログと表示

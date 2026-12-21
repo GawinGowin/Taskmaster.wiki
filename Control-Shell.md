@@ -244,6 +244,7 @@ taskmaster> start db               ← 空白を足す
   公開した一覧は書き換えず、変わるときは新しい一覧を作ってポインタごと差し替える。補完器は `Load()` した一覧を読むだけなので、ロックが要らない
 - 候補に状態は使わない（`start` のあとに `STOPPED` のプロセスだけを出す、などはしない。理由は[判断の一覧](Design-Decisions#補完の候補に状態を使わない)）
 - `numprocs` が端末の 1 画面に収まらないほど大きいと、候補が画面からあふれる。readline には bash の `Display all 100 possibilities?` に当たる確認が無い。試したのは `numprocs: 12` まで
+- stdout と stderr のどちらも端末でないとき（`taskmasterd -c x.yaml > log 2>&1` やパイプ）は、補完器を readline に渡さず、Tab で補完しない。`NewShell` は、起動したときの readline の幅（`readline.GetScreenWidth()`）が 1 以上のときだけ補完器を渡す
 
 ## 図の再生成
 
