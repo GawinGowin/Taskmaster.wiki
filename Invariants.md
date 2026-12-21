@@ -61,7 +61,7 @@ taskmasterd のコードを変えるときに守る規則と、破ったとき�
 | `rl.Close()` は、シェル goroutine が `Readline()` から戻ったあとにだけ呼ぶ。クローズ用 goroutine からは呼ばない | `Terminal.Close()` の `ExitRawMode()` と `Readline()` の `EnterRawMode()` が、readline の `RawMode.state` を同期なしで読み書きする | `-race`、`TestShell_DoneWhileReading`、`TestShell_DoneBeforeAnyLine`、`TestShell_DoneWhileFollowing` |
 | シェルが終わるときは、`done` が閉じていなければ `quit` を送ってから戻る（Ctrl-D、stdin が閉じたとき、`logs` の追従中に stdin が閉じたとき） | シェルの無いまま `Run()` が回り続け、`main` が `exited` を待つところまで進まない。止めるには `kill -TERM` が要る | `TestShell_EOFSendsQuit`、`TestShell_EOFWhileFollowingSendsQuit`。`done` が閉じていたら送らないことは `TestShell_DoneWhileReading`、`TestShell_DoneBeforeAnyLine`、`TestShell_DoneWhileFollowing` |
 | `Shell.close()` は、`NewShell` が readline に渡した `CancelableStdin` を閉じてから `rl.Close()` を呼ぶ | 端末を読む goroutine が stdin の `Read` で止まっていると、`rl.Close()` が次のキー入力まで戻らない。`logs` の追従を `q` で抜けたあとの `quit` で、taskmasterd が終わらなくなる | なし |
-| 対象の形の検査（`checkTarget`）は、シェルとループの両方で行う | シェル以外から届いた要求の不正な対象を、ループがそのまま処理する | `TestCheckTarget`、`TestRequest_BadTarget` |
+| 引数の数の検査（`checkArgs`）と対象の形の検査（`checkTarget`）は、シェルとループの両方で行う | シェル以外から届いた要求の不正な対象を、ループがそのまま処理する。引数付きの `quit` で shutdown が始まる | `TestParseLine`、`TestCheckTarget`、`TestRequest_BadArgs`、`TestRequest_BadTarget` |
 | 補完器は `Controller` のフィールドを読まず、ループが `atomic.Pointer` で公開した一覧を読む。公開した一覧は書き換えず、新しい一覧に差し替える | reload と Tab が重なると data race になる | `-race`、`TestReload_Names` |
 | readline の `CaptureExitSignal()` を呼ばない | 同じシグナルを受ける channel が 2 つになり、readline も自分で `Close()` を呼ぶ | なし |
 

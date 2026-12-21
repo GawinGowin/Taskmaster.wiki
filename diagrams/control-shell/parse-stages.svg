@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="262" viewBox="0 0 880 262" role="img" aria-label="コマンドの解析の 3 段階と、段階ごとに失敗したときの扱い">
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="282" viewBox="0 0 880 282" role="img" aria-label="コマンドの解析の 3 段階と、段階ごとに失敗したときの扱い">
 <style>/* BEGIN COMMON */
 :root{
 --bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--fg:#1f2328;--muted:#59636e;
@@ -40,8 +40,8 @@ text.mono,tspan.mono{font-family:var(--mono)}
 .no{background:var(--bg);border-color:var(--border);border-left-color:var(--gray);color:var(--muted)}
 .h{font-size:12px;color:var(--muted)}
 </style>
-<rect class="frame" x="0.5" y="0.5" width="879" height="261" rx="8"/>
-<foreignObject x="0" y="0" width="880" height="262">
+<rect class="frame" x="0.5" y="0.5" width="879" height="281" rx="8"/>
+<foreignObject x="0" y="0" width="880" height="282">
 <div xmlns="http://www.w3.org/1999/xhtml" class="x f">
   <div class="g">
     <div class="where" style="grid-column:1 / 4">シェル</div><div></div><div class="where">ループ</div>
@@ -50,7 +50,7 @@ text.mono,tspan.mono{font-family:var(--mono)}
     <div class="ar">▶</div>
     <div class="s"><b>構文解析（純関数）</b><span><code>argv[0]</code> をディスパッチ表で引き、引数の数を確かめ、対象を <code>name</code> / <code>name:index</code> / <code>all</code> に分ける</span></div>
     <div class="ar">▶</div>
-    <div class="s"><b>意味解析</b><span>対象の形を構文解析と同じ <code>checkTarget</code> でもう一度確かめ、その名前があるか、index が <code>numprocs</code> の範囲内か、今の状態で受け付けるかを見る</span></div>
+    <div class="s"><b>意味解析</b><span>引数の数と対象の形を構文解析と同じ <code>checkArgs</code> と <code>checkTarget</code> でもう一度確かめ、その名前があるか、index が <code>numprocs</code> の範囲内か、今の状態で受け付けるかを見る</span></div>
 
     <div class="h" style="grid-column:1 / 6">失敗したら</div>
     <div class="fail no">失敗しない。argv が空ならプロンプトに戻る</div>
