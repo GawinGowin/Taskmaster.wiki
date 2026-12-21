@@ -44,7 +44,7 @@ config: "internal/config — 設定を読んで検証する" {
     +Stdout: EnvString
     +Stderr: EnvString
     +Env: "map[string]EnvString"
-    "+UnmarshalYAML(n)": "error — 既定値・未知キー・数値の検証。空の env は nil にそろえる"
+    "+UnmarshalYAML(n)": "error — 既定値・未知キー・数値・env のキー名（エイリアスとマージキーは展開後の名前）の検証。空の env は nil にそろえる"
   }
 
   Command: {
@@ -327,7 +327,7 @@ controller: "internal/controller" {
 
   evRequest: {
     shape: class
-    -cmd: "Command  // status / start / stop / restart / reload / quit"
+    -cmd: "Command  // status / start / stop / restart / reload / quit / logs"
     "-targets: []string  // 構文解析済みの引数。送ったあとシェルは触らない"
     -reply: "chan<- []string  // 端末に出す行。ループが作る"
     "発生源: シェル（readline の goroutine）。help は送らない"
