@@ -65,7 +65,7 @@ taskmasterd の `taskmaster>` プロンプトと、そこで打つコマンド�
   取り残されるのは、そのあとの応答待ちのほう。そのため、送るときだけでなく待つときも `done` を見る
 - `Readline()` はシェルの `select` の外にあるので、`done` が閉じても気づけない。
   そこでシェル側のクローズ用 goroutine が `<-done` を待ち、閉じたら stdin を閉じる。
-  これで `Readline()` が `io.EOF` を返し、シェルは `done` が閉じていることを確かめて終了する（[終了](#終了)）
+  これで `Readline()` が戻り、シェルは `done` が閉じていることを確かめて終了する（[終了](#終了)）
 - channel で待っている箇所は `done` で、`Readline()` だけは stdin を閉じてブロックを解く。
   stdin を閉じることが、`done` の合図を readline に伝える役目を持つ
 - `rl` は `NewShell` が作り、`Shell` の非公開フィールドに入れる。`rl.Close()` を呼ぶのは `Shell` の中だけで、`Run()` も `main` も `rl` に触れない。
@@ -145,6 +145,8 @@ Run() ──close(done)──▶ クローズ用 goroutine ──stdin を閉じ
 - クローズ用 goroutine が stdin を閉じると、ブロックしている `Readline()` が戻る。
   端末を読む goroutine の `Read` が `io.EOF` で戻ってループを抜け、`Operation.ioloop()` が内部の error channel に `io.EOF` を入れ（[operation.go#L123-L129](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L123-L129)）、
   待っていた `Readline()` がそれを返す（[`main` はシェルを join する](#main-はシェルを-join-する)）
+- プロンプトで行を打ちかけていたときは、`Readline()` は `io.EOF` ではなくその行を返す。`Operation.ioloop()` は、stdin が閉じたときに編集中の行が空でなければ、Enter に置き換えて行を確定させる（[operation.go#L130-L135](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L130-L135)）。
+  シェルは `Readline()` が行を返したときも、解析する前に `done` を見る。閉じていれば、その行をコマンドとして扱わずに捨てて終了する
 - この `io.EOF` は Ctrl-D のときと同じ値だが、区別しなくてよい。`Shell.quitOn` は先に `done` を見るので、`quit` を送らずに終了する
 - 「どの経路で終了しても端末を raw mode のまま残さない」は、`Readline()` が戻るときの `defer ExitRawMode()`（上の `Operation.Runes()`）だけで守る。
   ブロックしたままの `Readline()` は stdin を閉じて戻らせ、`main` は `exited` を待つので、`defer` が実行される前にプロセスが消えることは無い。
