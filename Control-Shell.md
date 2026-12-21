@@ -146,7 +146,9 @@ Run() ──close(done)──▶ クローズ用 goroutine ──stdin を閉じ
   端末を読む goroutine の `Read` が `io.EOF` で戻ってループを抜け、`Operation.ioloop()` が内部の error channel に `io.EOF` を入れ（[operation.go#L123-L129](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L123-L129)）、
   待っていた `Readline()` がそれを返す（[`main` はシェルを join する](#main-はシェルを-join-する)）
 - プロンプトで行を打ちかけていたときは、`Readline()` は `io.EOF` ではなくその行を返す。`Operation.ioloop()` は、stdin が閉じたときに編集中の行が空でなければ、Enter に置き換えて行を確定させる（[operation.go#L130-L135](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L130-L135)）。
-  シェルは `Readline()` が行を返したときも、解析する前に `done` を見る。閉じていれば、その行をコマンドとして扱わずに捨てて終了する
+  シェルは `Readline()` が行を返したときも、解析する前に `done` を見る。閉じていれば、その行をコマンドとして扱わず、履歴ファイル（`$HOME/.taskmaster_history`）にも書かずに捨てて終了する
+- 履歴ファイルに行を書くのは `Shell.Run` で、`done` を見たあと、解析する前に `rl.SaveHistory(line)` を呼ぶ。readline の自動保存は `DisableAutoSaveHistory` で切っている。
+  自動保存は、`Operation.ioloop()` が確定した行を `Readline()` に渡したあとに履歴ファイルに書くので（[operation.go#L256-L262](https://github.com/chzyer/readline/blob/v1.5.1/operation.go#L256-L262)）、stdin が閉じて確定した打ちかけの行も書く
 - この `io.EOF` は Ctrl-D のときと同じ値だが、区別しなくてよい。`Shell.quitOn` は先に `done` を見るので、`quit` を送らずに終了する
 - 「どの経路で終了しても端末を raw mode のまま残さない」は、`Readline()` が戻るときの `defer ExitRawMode()`（上の `Operation.Runes()`）だけで守る。
   ブロックしたままの `Readline()` は stdin を閉じて戻らせ、`main` は `exited` を待つので、`defer` が実行される前にプロセスが消えることは無い。
