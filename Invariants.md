@@ -14,7 +14,7 @@ taskmasterd のコードを変えるときに守る規則と、破ったとき�
 | `gen` を進めるのは `start()` だけ | `stop()` で進めると、止めた子の `evExited` が世代違いとして捨てられ、`STOPPING` から抜けない | `TestRequest_RestartStartsNextGen` |
 | タイマーと watcher のイベントには、設定した時点の `id` と `gen` を値で載せる。タイマーのクロージャの中で `p` を読まない | 発火した時点の `gen` が載って照合を必ず通る。前の世代の backoff のタイマーが、新しい世代の `BACKOFF` を待たずに起動させる。`p.gen` を読むのも data race になる | `TestRequest_StopBackoffThenStart` |
 | イベントを受けたループは、`gen` と今の状態を照合し、合わなければ捨てる。タイマーは取り消さない | 前の世代のタイマーが新しい子を止める。`stop` したあとに届いた `starttime` のタイマーが、`STOPPING` を `RUNNING` にする | `TestRequest_StopWhileStarting`、`TestBubble_StopStaysStopped` |
-| タイマーと watcher は `Controller.post` で送り、`done` も一緒に待つ | `Run()` から戻ったあとに発火したタイマーが、バッファ（64）の埋まった `events` への送信で止まったまま残る | `TestBubble_TimersAfterRunReturns` |
+| タイマー・watcher・シグナル変換 goroutine は `Controller.post` で送り、`done` も一緒に待つ。シグナル変換 goroutine は `done` が閉じたら抜ける | `Run()` から戻ったあとに発火したタイマーが、バッファ（64）の埋まった `events` への送信で止まったまま残る。`signal.Stop` は channel を閉じないので、`range` で回すとシグナル変換 goroutine が受信で止まったまま残る | `TestBubble_TimersAfterRunReturns`、`TestRun_SignalGoroutineExits` |
 | `exec.Cmd` は `Start()` が返す `wait` 関数の中にだけ置く。`Process` は `*os.Process` しか持たない | `cmd.Wait()` が書く `cmd.ProcessState` をループが読み、data race になる | `Process` に `exec.Cmd` のフィールドが無い |
 | 子の終了は watcher の `cmd.Wait()` だけで知る。`SIGCHLD` を `signal.Notify` しない | Go ランタイムが持つ子の管理と干渉する | なし |
 | `STARTING` で届いた `evExited` は、起動から終了まで（`evExited.when` − 起動した時刻）を `starttime` と比べ、`starttime` 以上なら `RUNNING` に進めてから処理する | `starttime: 0` ですぐ終わるプロセスが、`evExited` が `evStartTimeElapsed` より先に届いたときだけ起動失敗になる。`startretries: 0` なら `FATAL` になる | `TestExited_BeforeStartTimeElapsed` |
