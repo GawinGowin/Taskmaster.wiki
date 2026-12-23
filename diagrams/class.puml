@@ -1,7 +1,6 @@
 @startuml
 ' Taskmaster のクラス図。
 ' 型名は Controller / ProgramGroup / Process。
-'         sed -i -E '1s/(viewBox="0 0 ([0-9]+) ([0-9]+)")>/\1 width="\2" height="\3">/' diagrams/class.svg   # 単独で開いたときに拡大できるようにする
 ' 再生成: Class-Diagram.md の「図の再生成」
 
 <style>
@@ -146,11 +145,11 @@ package "internal/process — 子プロセスを組み立てて起動する" as 
   class "View — ビュー層。登録した宛先にだけプレフィックス付きで出す" as process_View {
 
     {field} -mu: sync.Mutex  // reg と、各登録の channel への送信を守る
-    {field} -reg: map[int]*registration  // 登録の一覧。logs の追従と attach の接続ごとに 1 つ
+    {field} -reg: map[int]*registration  // 登録の一覧。logs の追従ごとに 1 つ
     {field} -ids: int  // 次の登録の番号
     {method} +NewView(): *View
     {method} +Write(src, line): 対象に合う登録の channel に行のコピーを送る。送れなければその行を捨てて dropped を増やす。ブロックしない。view が nil なら pump は呼ばない
-    {method} +Register(filter, w): closeFn func() — 登録して、宛先に書く goroutine を起動する。closeFn は登録を外して channel を閉じる
+    {method} +Register(filter, w): closeFn func() — 登録して、宛先に書く goroutine を起動する。closeFn は stopped を立て、登録を外して channel を閉じる
   }
 
   class "registration — 1 つの宛先への追従" as process_registration {
@@ -159,6 +158,7 @@ package "internal/process — 子プロセスを組み立てて起動する" as 
     {field} -e: chan entry  // 容量 1024 行
     {field} -dropped: atomic.Int64  // 捨てた行の数
     {field} -w: io.Writer  // シェルは rl.Stdout()
+    {field} -stopped: atomic.Bool  // closeFn が立てる。立っていれば run は channel に残った行を書かずに読み捨てる
     {method} -run(): e を読み、たまった行を formatLine で整形して 1 回の Write で書く。整形の幅（それまでに見た最長のプレフィックス。広げるだけで縮めない）は run のローカル変数で持つ。書く前に dropped を Swap(0) し、0 でなければ [... N lines dropped] を 1 行出す。channel が閉じたら終わる
   }
 
@@ -235,14 +235,13 @@ package "internal/controller" as controller {
 
   class "ProgramGroup — numprocs 個のプロセスを管理する" as controller_ProgramGroup {
 
-    {field} -spec: config.Program
     {field} -procs: []*Process
     {field} -stdout / -stderr: *Sink  // Controller のレジストリから引く。同じパスなら同一
   }
 
   class "パッケージ関数" as controller_関数 {
 
-    {method} death(ps, err): slog.Attr — exitcode | signal | err のどれか 1 つ
+    {method} death(ps, err): (slog.Attr, string) — exitcode | signal | err のどれか 1 つの属性と、STARTING 中に死んだときに spawnErr に入れる理由の文
     {method} isExpected(ps, codes): bool — シグナル死は常に想定外
   }
 }
@@ -319,7 +318,8 @@ package "cmd/taskmasterd — 実行ファイル" as cmd {
     {field} -cfgPath: *string  // -c（既定 taskmasterd.yaml）
     {field} -logPath: *string  // -l（既定 taskmasterd.log。O_APPEND）
     {field} -showVersion: *bool  // -V
-    {method} -run(): error — config.Load → ログを開く → controller.New(*cfgPath, cfg) → NewShell(..., c.View()) → startup → go shell.Run() → Run → <-shell.Exited() → Close → exit
+    {field} -noShell: *bool  // -noshell（制御シェルを作らない。SIGINT か SIGTERM で止める）
+    {method} -run(): error — config.Load → ログを開く → controller.New(*cfgPath, cfg) → NewShell(..., c.View()) → startup → go shell.Run() → Run → <-shell.Exited() → Close → exit。-noshell ならシェルの作成・起動・待ちを飛ばす
   }
 }
 
