@@ -117,8 +117,11 @@ watcher と starttime のタイマーは `start()`、backoff のタイマーは 
 
 ## 図の再生成
 
+原本は `diagrams/class.puml`（[PlantUML](https://plantuml.com/ja/)）。Docker で SVG にする。
+
 ```sh
-d2 --theme 0 --dark-theme 200 --pad 20 diagrams/class.d2 diagrams/class.svg
-# 外側の <svg> に width / height を足す。無いと、SVG を単独で開いたときに窓の幅に縮んで表示され、拡大できない
-sed -i -E '1s/(viewBox="0 0 ([0-9]+) ([0-9]+)")>/\1 width="\2" height="\3">/' diagrams/class.svg
+# イメージは v1.2026.10 に固定する。日本語のフォントが入っていないので、ホストのフォントを渡す
+docker run --rm -i --network none -v /usr/share/fonts:/usr/share/fonts:ro \
+  plantuml/plantuml@sha256:2cf2f097652701319e29b9e6a809e68d4ddb06fbeeb696705c097da8fa6d0507 \
+  -tsvg -pipe < diagrams/class.puml > diagrams/class.svg
 ```

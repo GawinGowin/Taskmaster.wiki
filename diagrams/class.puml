@@ -1,0 +1,412 @@
+@startuml
+' Taskmaster のクラス図。
+' 型名は Controller / ProgramGroup / Process。
+'         sed -i -E '1s/(viewBox="0 0 ([0-9]+) ([0-9]+)")>/\1 width="\2" height="\3">/' diagrams/class.svg   # 単独で開いたときに拡大できるようにする
+' 再生成: Class-Diagram.md の「図の再生成」
+
+<style>
+classDiagram {
+  .stdlib {
+    LineStyle 4
+    BackgroundColor #FAFAFA
+  }
+}
+</style>
+hide <<stdlib>> stereotype
+hide empty members
+set separator none
+skinparam wrapWidth 300
+
+' ---------------------------------------------------------------- config
+package "internal/config — 設定を読んで検証する" as config {
+  class "Config" as config_Config {
+    {field} +Programs: map[string]Program
+  }
+
+  class "Program" as config_Program {
+
+    {field} +Cmd: Command
+    {field} +Numprocs: int
+    {field} +Umask: *int
+    {field} +Workingdir: EnvString
+    {field} +Autostart: bool
+    {field} +Autorestart: Autorestart
+    {field} +Exitcodes: ExitCodes
+    {field} +Startretries: int
+    {field} +Starttime: int
+    {field} +Stopsignal: Stopsignal
+    {field} +Stoptime: int
+    {field} +Stdout: EnvString
+    {field} +Stderr: EnvString
+    {field} +Env: map[string]EnvString
+    {method} +UnmarshalYAML(n): error — 既定値・未知キー・数値・env のキー名（エイリアスとマージキーは展開後の名前）の検証。空の env は nil にそろえる
+  }
+
+  class "Command" as config_Command {
+    {field} []string
+    {method} +UnmarshalYAML(n): error — 文字列 | リスト
+  }
+
+  class "EnvString" as config_EnvString {
+    {field} string
+    {method} +UnmarshalYAML(n): error — 環境変数を展開する
+  }
+
+  class "ExitCodes" as config_ExitCodes {
+    {field} []int
+    {method} +UnmarshalYAML(n): error — スカラー | リスト。昇順に並べる
+  }
+
+  class "Stopsignal" as config_Stopsignal {
+    {field} syscall.Signal
+    {method} +UnmarshalYAML(n): error — 7 個の許可リスト
+  }
+
+  enum "Autorestart" as config_Autorestart {
+
+    {field} Unexpected
+    {field} Always
+    {field} Never
+    {method} +UnmarshalYAML(n): error
+  }
+
+  class "パッケージ関数（設定の唯一の入口）" as config_入口 {
+
+    {method} +Load(path): (*Config, error)
+    {method} +LoadFrom(r, name): (*Config, error)
+    {method} -validateProgramNames(c): error
+    {method} +Diff(old, new): []Change — program ごとに reflect.DeepEqual で比べる。program 名の昇順
+  }
+
+  class "Change — reload の差分 1 件" as config_Change {
+
+    {field} +Name: string
+    {field} +Kind: ChangeKind  // Added / Removed / Changed / Resized / Unchanged
+    {field} +OldNumprocs / +NewNumprocs: int  // resized の行に出す
+  }
+}
+
+' ---------------------------------------------------------------- process
+package "internal/process — 子プロセスを組み立てて起動する" as process {
+  class "Process — name:index の枠。Start() ごとに exec.Cmd を作り直す" as process_Process {
+
+    {field} -prog: config.Program  // 起動時の spec のコピー
+    {field} -proc: *os.Process  // exec.Cmd は持たない（Start() が返す wait の中だけ）
+    {field} -name: string
+    {field} -index: int
+    {field} -stdout / -stderr: *Sink  // 宛先。Controller のレジストリから引く。nil は破棄
+    {field} -view: *View  // 全体で 1 つ。New で受け、SetSpec では変えない
+    {field} -state: State
+    {field} -gen: uint64  // 何回目の起動か
+    {field} -retries: int  // 起動失敗の連続回数。RUNNING か FATAL で 0 に戻る
+    {field} -started: time.Time  // 直近に起動を試みた時刻。Start() が cmd.Start() の直前に記録する
+    {field} -stopped: time.Time  // 子が最後に終わった時刻。watcher が wait() から戻った直後の時刻
+    {field} -spawnErr: string  // 直近の起動失敗の理由。start() が空に戻す
+    {field} -startAfterStop: string  // 起動の予約。立てた側の by（shell / reload）。空なら予約なし。stop と shutdown が外す
+    {method} +New(p, name, index, stdout, stderr, view): *Process
+    {method} +Start(): (wait func() (*os.ProcessState, error), error) — 宛先があれば os.Pipe() を作り、cmd.Start() の後に書き端を閉じて pump を起動する。pump には name / index / pid / stderr かどうかを Source で渡す
+    {method} +Pid(): int
+    {method} +ID(): string — name:index
+    {method} +Name(): string — program 名。reload で消えたかを groups で引くのに使う
+    {method} +State(): State
+    {method} +SetState(s): to() 以外からは呼ばない
+    {method} +Gen(): uint64
+    {method} +NextGen(): uint64 — start() 以外からは呼ばない
+    {method} +Retries(): int
+    {method} +NextRetries(): int — startFailed() 以外からは呼ばない
+    {method} +ResetRetries(): int
+    {method} +Spec(): config.Program
+    {method} +Started() / +Stopped(): time.Time
+    {method} +SetStoppedtime(t): evExited の処理から呼ぶ
+    {method} +SpawnErr() / +SetSpawnErr(e): string
+    {method} +StartAfterStop() / +SetStartAfterStop(by): string
+    {method} +SetSpec(p, stdout, stderr): reload からだけ呼ぶ。動いているプロセスは止めてから呼ぶ
+    {method} +Renew(): reload で retired から戻すときだけ呼ぶ。gen と最後の pid を残し、ほかを New 直後と同じ状態にする
+  }
+
+  class "パッケージ関数" as process_関数 {
+
+    {method} -envSlice(m): []string — os.Environ() に足す
+    {method} -formatLine(src, line, width): ([]byte, int) — name:index/pid と区切り（| か !）を付け、width まで空白で埋める。改行で終わらない塊には ↵ を付ける。プレフィックスが width より長ければ広げた幅を返す
+  }
+
+  enum "State" as process_State {
+
+    {field} Stopped
+    {field} Starting
+    {field} Running
+    {field} Backoff
+    {field} Stopping
+    {field} Exited
+    {field} Fatal
+    {method} +String(): string
+    {method} +IsTerminal(): bool — Stopped / Exited / Fatal
+  }
+
+  class "View — ビュー層。登録した宛先にだけプレフィックス付きで出す" as process_View {
+
+    {field} -mu: sync.Mutex  // reg と、各登録の channel への送信を守る
+    {field} -reg: map[int]*registration  // 登録の一覧。logs の追従と attach の接続ごとに 1 つ
+    {field} -ids: int  // 次の登録の番号
+    {method} +NewView(): *View
+    {method} +Write(src, line): 対象に合う登録の channel に行のコピーを送る。送れなければその行を捨てて dropped を増やす。ブロックしない。view が nil なら pump は呼ばない
+    {method} +Register(filter, w): closeFn func() — 登録して、宛先に書く goroutine を起動する。closeFn は登録を外して channel を閉じる
+  }
+
+  class "registration — 1 つの宛先への追従" as process_registration {
+
+    {field} -filter: func(Source) bool  // name と index の照合。ID の一覧ではないので、reload で増えた index も合う
+    {field} -e: chan entry  // 容量 1024 行
+    {field} -dropped: atomic.Int64  // 捨てた行の数
+    {field} -w: io.Writer  // シェルは rl.Stdout()
+    {method} -run(): e を読み、たまった行を formatLine で整形して 1 回の Write で書く。整形の幅（それまでに見た最長のプレフィックス。広げるだけで縮めない）は run のローカル変数で持つ。書く前に dropped を Swap(0) し、0 でなければ [... N lines dropped] を 1 行出す。channel が閉じたら終わる
+  }
+
+  class "Source — 行の出どころ" as process_Source {
+
+    {field} +Name: string
+    {field} +Index: int
+    {field} +Pid: int  // 世代ごとに変わる。pump の寿命は 1 世代なので起動時に決まる
+    {field} +Stderr: bool  // 区切りを ! にする
+  }
+
+  class "Sink — 宛先ファイルの唯一の書き手" as process_Sink {
+
+    {field} -mu: sync.Mutex
+    {field} -f: *os.File  // nil が閉じた印
+    {field} -bw: *bufio.Writer  // 64 KiB
+    {field} -timer: *time.Timer
+    {field} -pending: bool  // タイマーを設定済みで、まだフラッシュしていない
+    {method} +NewSink(f): (*Sink, error) — nil は拒否する
+    {method} +Write(p): バッファにためる。まだ書き出していない最初の書き込みから 200ms でフラッシュする
+    {method} -flush(): タイマーから呼ばれる
+    {method} +Close(): error — フラッシュしてから閉じる。2 回目は ErrClosed
+  }
+
+  class "pump «utility, stateless»" as process_pump {
+
+    {method} -pump(r, file, view, src): 読み端を 16 KiB の ReadSlice で読み、そのまま Sink に書き込み、View.Write(src, line) を呼ぶ。EOF で読み端を閉じる。終了は誰も待たない
+  }
+}
+
+' ---------------------------------------------------------------- controller
+package "internal/controller" as controller {
+
+  class "Controller — 状態を書き換える唯一の主体" as controller_Controller {
+
+    {field} -cfgPath: string  // -c のパス。reload はここから読み直す
+    {field} -cfg: *config.Config  // 今の設定。reload が差分の旧い側に使い、成功したら新しい設定に替える
+    {field} -groups: map[string]*ProgramGroup
+    {field} -order: []string  // 起動順（program 名の昇順）。reload のたびに新しい設定から作り直す
+    {field} -events: chan event  // event は isEvent() を持つだけの封印 interface。バッファ 64
+    {field} -done: chan struct{}  // Run() から戻るときに close。シェルは受信専用で受け取る
+    {field} -names: atomic.Pointer  // 補完の候補（program 名と numprocs の組）。New と reload で差し替え、書き換えない
+    {field} -shutdown: bool
+    {field} -logger: *slog.Logger  // Run(logger) で受ける。書くのはこのループだけ
+    {field} -byID: map[string]*Process  // イベントの id から引く。reload で消えたプロセスも STOPPED まで残す
+    {field} -retired: map[string]*Process  // byID から外したプロセス。同じ id を足し直したら byID に戻し、gen を続ける
+    {field} -sinks: map[string]*Sink  // キーは絶対パス。同じパスをここで 1 つにまとめる
+    {field} -view: *View  // 全体で 1 つ。New が作る
+    {method} +New(cfgPath, cfg): (*Controller, error) — 途中で失敗したら開いた Sink を閉じる
+    {method} +Close(): error — 全 Sink をフラッシュして閉じる。Run() の後に main が 1 回呼ぶ
+    {method} +Events(): chan<- event — シェルに送信専用で渡す
+    {method} +Done(): <-chan struct{} — シェルに受信専用で渡す
+    {method} +View(): *View — main が NewShell に渡す。シェルは logs で登録する
+    {method} +Names(): 補完器が Tab のたびに呼ぶ。names を Load() するだけ
+    {method} -publishNames(): names を新しい一覧で差し替える
+    {method} -sinkFor(path): (*Sink, error) — レジストリを引き、無ければ O_APPEND で開いて登録。"" なら nil（破棄）
+    {method} -newProgramGroup(p, name, stdout, stderr): *ProgramGroup — New だけが呼ぶ。index ごとに Process を作る
+    {method} +Run(logger): シグナルの受信を設定し、run を呼ぶ
+    {method} -run(logger): autostart を起動。shutdown 後に全プロセスが終端状態になるまでループ。シグナルは受けないので、テストは synctest の中でこれを呼ぶ
+    {method} -post(ev): タイマー・watcher・シグナルの goroutine が events に送る。done が閉じていれば捨てる
+    {method} -start(p, attrs...): gen++ → STARTING → Start()（失敗なら startFailed）→ msg=spawn → watcher を起動し、starttime タイマーを設定する
+    {method} -startFailed(p, how): how は死に方の属性。BACKOFF に移し、retries × 500ms 後に再起動。startretries を超えたら FATAL
+    {method} -stop(p, attrs...): 予約を外し、STARTING / RUNNING → STOPPING、BACKOFF → STOPPED。by は shutdown / shell / reload
+    {method} -beginShutdown(msg, attrs...): shutdown フラグを立て、全プロセスに stop()
+    {method} -handleRequest(ev): []string — 要求を処理し、端末に出す行を返す
+    {method} -eachProcess(verb, targets, reject, act): []string — 対象を展開し、プロセスごとに act を呼ぶ
+    {method} -reload(by): []string — 読む → Diff → Sink を開く → msg=reload → 適用 → cfg と order を替えて publishNames。失敗したら何も適用しない
+    {method} -applySpec(p, prog, stdout, stderr): added / changed と resized で増えた index の 1 プロセス分。STARTING / RUNNING / BACKOFF なら stop() → SetSpec → 動いていたか新しい autostart が true なら、STOPPING は空のときだけ予約、ほかは retries を 0 に戻して start()
+    {method} -sendSignal(p, sig): kill(-pid, sig)。プロセスグループ宛。失敗したら msg=signal_error
+    {method} -to(lvl, p, next, attrs...): 状態を書き換え、msg=transition を 1 行書く
+    {method} -retire(p): byID から外して retired に移す
+    {method} -isAllTerminal(): bool — byID を回す（reload で消えて止めている途中のプロセスも数える）
+  }
+
+  class "ProgramGroup — numprocs 個のプロセスを管理する" as controller_ProgramGroup {
+
+    {field} -spec: config.Program
+    {field} -procs: []*Process
+    {field} -stdout / -stderr: *Sink  // Controller のレジストリから引く。同じパスなら同一
+  }
+
+  class "パッケージ関数" as controller_関数 {
+
+    {method} death(ps, err): slog.Attr — exitcode | signal | err のどれか 1 つ
+    {method} isExpected(ps, codes): bool — シグナル死は常に想定外
+  }
+}
+
+' ---------------------------------------------------------------- 記録
+package "記録 — 外へ渡す値（internal/process/state.go）" as 記録 {
+
+  class "Status — status 表示用のスナップショット" as 記録_Status {
+
+    {field} +ID: string  // name:index
+    {field} +State: State
+    {field} +Gen: uint64  // 表には出さない
+    {field} +Pid: int  // 直近の子の pid。終了後も残るので、表示は State を見て出し分ける
+    {field} +Started: time.Time  // UPTIME の起点
+    {field} +Stopped: time.Time  // 子が最後に終わった時刻
+    {field} +SpawnErr: string  // 直近の起動失敗の理由。error にしない（中身がポインタになりうる）
+    {field} ※ ポインタ・スライス・map・channel・interface を持たない
+  }
+
+  class "パッケージ関数" as 記録_関数 {
+
+    {method} +Table(sts, now): []string — 見出し行つきの status の表（text/tabwriter）。now は経過時間の起点
+  }
+}
+
+' ---------------------------------------------------------------- イベント
+package "イベント — Controller のループの語彙（internal/controller/event.go）" as イベント {
+
+  class "evExited" as イベント_evExited {
+    {field} -id: string
+    {field} -gen: uint64
+    {field} -ps: *os.ProcessState
+    {field} -err: error  // wait 自体の失敗（*exec.ExitError は取り除く）
+    {field} -when: time.Time  // watcher が wait() から戻った直後の時刻
+    {field} 発生源: start() が起動する watcher goroutine（Start() が返す wait() から）
+  }
+
+  class "evStartTimeElapsed" as イベント_evStartTimeElapsed {
+    {field} -id: string
+    {field} -gen: uint64
+    {field} 発生源: time.AfterFunc（start() が設定する）
+  }
+
+  class "evStopTimeout" as イベント_evStopTimeout {
+    {field} -id: string
+    {field} -gen: uint64
+    {field} 発生源: time.AfterFunc（stop() が stoptime 秒で設定する）
+  }
+
+  class "evBackoffElapsed" as イベント_evBackoffElapsed {
+    {field} -id: string
+    {field} -gen: uint64
+    {field} 発生源: time.AfterFunc（startFailed() が retries × 500ms で設定する）
+  }
+
+  class "evRequest" as イベント_evRequest {
+    {field} -cmd: Command  // status / start / stop / restart / reload / quit / logs
+    {field} -targets: []string  // 構文解析済みの引数。送ったあとシェルは触らない
+    {field} -reply: chan<- []string  // 端末に出す行。ループが作る
+    {field} 発生源: シェル（readline の goroutine）。help は送らない
+    {field} ※ 片道ではなく要求/応答
+  }
+
+  class "evSignal" as イベント_evSignal {
+    {field} -sig: syscall.Signal
+    {field} 発生源: Run() が起動するシグナル変換 goroutine（SIGINT / SIGTERM / SIGHUP）。shutdown か無視かはループが決める
+  }
+}
+
+' ---------------------------------------------------------------- cmd
+package "cmd/taskmasterd — 実行ファイル" as cmd {
+  class "main" as cmd_main {
+
+    {field} -cfgPath: *string  // -c（既定 taskmasterd.yaml）
+    {field} -logPath: *string  // -l（既定 taskmasterd.log。O_APPEND）
+    {field} -showVersion: *bool  // -V
+    {method} -run(): error — config.Load → ログを開く → controller.New(*cfgPath, cfg) → NewShell(..., c.View()) → startup → go shell.Run() → Run → <-shell.Exited() → Close → exit
+  }
+}
+
+' ---------------------------------------------------------------- stdlib
+package "標準ライブラリ" as 標準ライブラリ <<stdlib>> {
+
+  class "exec.Cmd" as 標準ライブラリ_Cmd <<stdlib>> {
+    {field} +Path: string
+    {field} +Args: []string
+    {field} +Dir: string
+    {field} +Env: []string
+    {field} +SysProcAttr: *syscall.SysProcAttr
+    {field} +Stdout / +Stderr: io.Writer  // パイプの書き端（*os.File）。破棄なら nil のまま（os/exec が /dev/null を開く）
+    {method} +Start(): error
+    {method} +Wait(): error
+  }
+
+  class "os.File" as 標準ライブラリ_File <<stdlib>> {
+    {method} +Write(p): (int, error)
+    {method} +Close(): error
+  }
+
+  class "os.ProcessState" as 標準ライブラリ_ProcessState <<stdlib>> {
+    {method} +ExitCode(): int — シグナル死なら -1
+    {method} +Exited(): bool
+  }
+
+  class "syscall.SysProcAttr" as 標準ライブラリ_SysProcAttr <<stdlib>> {
+    {field} +Setpgid: bool  // 子を新しいプロセスグループのリーダーにする
+  }
+
+  class "os.Process" as 標準ライブラリ_Process <<stdlib>> {
+    {field} +Pid: int  // kill(-pid) の宛先
+  }
+
+  class "slog.Logger" as 標準ライブラリ_Logger <<stdlib>> {
+    {method} +LogAttrs(ctx, lvl, msg, attrs...): 1 行 = 1 回の Write（TextHandler）
+  }
+}
+
+' ---------------------------------------------------------------- 関係
+config_Config o--> config_Program : Programs（program 名 → 設定）
+config_Program --> config_Command : Cmd
+config_Program --> config_EnvString : Workingdir / Stdout / Stderr / Env の値
+config_Program --> config_ExitCodes : Exitcodes
+config_Program --> config_Stopsignal : Stopsignal
+config_Program --> config_Autorestart : Autorestart
+config_Command ..> config_EnvString : 要素ごとに Decode して展開する
+config_入口 --> config_Config : デコードして返す
+config_入口 --> config_Change : Diff が返す
+
+cmd_main --> config_入口 : config.Load(*cfgPath)
+cmd_main *--> controller_Controller : Config を渡して組み立て、Run() を実行する
+
+process_Process --> config_Program : prog（値コピー。reload の SetSpec だけが差し替える）
+process_Process --> process_State : state（状態を持つのは Process だけ。ProgramGroup の状態は導出値）
+process_Process ..> 標準ライブラリ_Cmd : Start() ごとに作る（持たない。wait の中だけ）
+process_Process --> 標準ライブラリ_Process : proc（Start() ごとに差し替わる）
+標準ライブラリ_Cmd --> 標準ライブラリ_SysProcAttr : Setpgid: true
+
+' --- 合成（◆ 黒塗り）= 全体が消えれば部品も消える。排他的に所有する
+controller_Controller *--> controller_ProgramGroup : groups 0..*（寿命: その program が changed / resized / removed になる reload まで。programs: {} も通る）
+controller_ProgramGroup *--> process_Process : procs 1..*（numprocs 個。寿命: index が設定から消えて STOPPED に入るまで。reload で作り直した ProgramGroup に移る）
+controller_Controller *--> process_Sink : sinks（宛先パスごとに 1 つ。寿命: taskmasterd の終了まで。終了時に Close）
+process_Sink *--> 標準ライブラリ_File : f（O_APPEND で開いたもの）
+
+' --- 集約（◇ 白抜き）= 持っているが寿命は別。共有されうる
+controller_ProgramGroup o--> process_Sink : stdout / stderr（レジストリから引いたポインタ。別 program と共有されうる）
+process_Process o--> process_Sink : stdout / stderr（同上。nil は破棄）
+cmd_main *--> 標準ライブラリ_Logger : <U+002D>l のファイルに TextHandler で作る。startup / exit は main が書く
+
+' --- 依存（点線）= 使うだけ。持っていない
+controller_Controller ..> process_Process : byID / retired（イベントの id から引く。所有は ProgramGroup。reload で消えたプロセスは終端状態（STOPPED / EXITED / FATAL）まで byID だけが、その後は足し直されるまで retired だけが持つ）
+controller_Controller ..> イベント : events chan event で受ける（状態を書き換えるのはこのループだけ）
+controller_Controller ..> 標準ライブラリ_Logger : logger（main から借りる。遷移とループ内の出来事を書く）
+process_Process ..> イベント_evExited : start() が起動した watcher が wait() の結果を載せて送る
+イベント_evExited --> 標準ライブラリ_ProcessState : ps
+記録_Status --> process_State : State
+process_Process ..> process_pump : Start() ごとに 2 本起動する（持たない。終了は誰も待たない。寿命: パイプの EOF まで）
+process_pump ..> process_Sink : 書き込む（素のバイト列）
+
+' --- 制御シェルまわり
+controller_Controller *--> process_View : view（全体で 1 つ。寿命: taskmasterd と同じ）
+controller_Controller ..> config_入口 : reload で Load と Diff を呼ぶ
+controller_Controller ..> 記録_Status : status の要求で作り、Table で行にする
+process_pump ..> process_View : Write(src, line)（整形は登録ごとの goroutine がする）
+process_View *--> process_registration : reg 0..*（寿命: logs の追従の間。closeFn で外す）
+process_Process o--> process_View : view（Controller から借りる）
+process_registration ..> process_Source : filter で照合する
+@enduml
